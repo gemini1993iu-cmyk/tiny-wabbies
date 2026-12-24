@@ -1,0 +1,246 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#805477">
+
+    <title>Tiny Wabbies</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <!-- LOGIN SCREEN -->
+
+    <section id="login-screen" class="login-screen">
+
+        <div class="login-card">
+
+            <div class="big-rabbit">🐰</div>
+
+            <h1>Tiny Wabbies</h1>
+
+            <p class="subtitle">
+                Our little corner of the world.
+            </p>
+
+            <form id="login-form">
+
+                <label for="email">Email address</label>
+
+                <input
+                    id="email"
+                    type="email"
+                    placeholder="Your email"
+                    autocomplete="email"
+                    required
+                >
+
+                <label for="password">Password</label>
+
+                <input
+                    id="password"
+                    type="password"
+                    placeholder="Your password"
+                    autocomplete="current-password"
+                    required
+                >
+
+                <button id="login-button" type="submit">
+                    Enter our little world ♡
+                </button>
+
+                <p id="login-error"
+                   class="error"
+                   role="alert"></p>
+
+            </form>
+
+            <div class="private-label">
+                A space for wabbies.
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- CHAT SCREEN -->
+
+    <main id="chat-screen" class="chat-screen" hidden>
+
+        <aside class="sidebar">
+
+            <div class="brand">
+
+                <span class="brand-rabbit">🐰</span>
+
+                <div>
+                    <h2>Tiny Wabbies</h2>
+                    <p>Made for us.</p>
+                </div>
+
+            </div>
+
+            <div class="sidebar-label">
+                CONVERSATIONS
+            </div>
+
+            <div class="conversation">
+
+                <div class="avatar">♡</div>
+
+                <div>
+                    <strong id="friend-name">
+                        Little Wabbie
+                    </strong>
+
+                    <p>Our private chat</p>
+                </div>
+
+            </div>
+
+            <div class="sidebar-bottom">
+
+                <p>Signed in as</p>
+
+                <strong id="my-name"></strong>
+
+                <button id="logout-button">
+                    Sign out
+                </button>
+
+            </div>
+
+        </aside>
+
+
+        <section class="chat-panel">
+
+            <header class="chat-header">
+
+                <div class="avatar">🐇</div>
+
+                <div class="header-info">
+
+                    <h2 id="chat-name">
+                        Tiny Wabbies
+                    </h2>
+
+                    <p id="connection-status"
+                       role="status">
+                        Connecting...
+                    </p>
+
+                </div>
+
+                <button
+                    id="mobile-logout"
+                    class="mobile-logout"
+                    title="Sign out"
+                    aria-label="Sign out">
+                    ↪
+                </button>
+
+                <span class="header-heart">♡</span>
+
+            </header>
+
+
+            <div id="messages" class="messages"
+                 role="log"
+                 aria-label="Conversation">
+
+                <div class="welcome-message">
+
+                    <span>🐰</span>
+
+                    <h3>Welcome, Wabbies!</h3>
+
+                    <p>
+                        Every little conversation
+                        starts somewhere.
+                    </p>
+
+                </div>
+
+            </div>
+
+
+            <div id="attachment-preview"
+                 class="attachment-preview"
+                 hidden>
+
+                <span id="attachment-name"></span>
+
+                <button id="remove-attachment"
+                        aria-label="Remove attachment">
+                    ✕
+                </button>
+
+            </div>
+
+            <p id="chat-error"
+               class="error chat-error"
+               role="alert"></p>
+
+
+            <form id="message-form" class="message-form">
+
+                <input
+                    id="file-input"
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
+                    hidden
+                >
+
+                <button
+                    type="button"
+                    id="attach-button"
+                    class="attach-button"
+                    title="Send an image or video"
+                    aria-label="Attach media">
+                    ＋
+                </button>
+
+                <textarea
+                    id="message-input"
+                    placeholder="Write something sweet..."
+                    rows="1"
+                    maxlength="4000"
+                    aria-label="Message"
+                ></textarea>
+
+                <button
+                    type="submit"
+                    id="send-button"
+                    class="send-button"
+                    aria-label="Send message">
+                    ➤
+                </button>
+
+            </form>
+
+            <footer class="chat-footer">
+                Tiny Wabbies ♡ Just the two of us
+            </footer>
+
+        </section>
+
+    </main>
+
+
+    <script
+        src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+    </script>
+
+    <script src="app.js"></script>
+
+</body>
+</html>
