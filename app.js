@@ -603,7 +603,7 @@ if (message.media_expires_at) {
     const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
     const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
     const reuse=new Map();for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=(n.matches('article')?[n]:Array.from(n.querySelectorAll('[data-message-id]'))).map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
-    const desired=[...fragment.children].map(n=>reuse.get(n)||n);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}for(const n of [...container.children])if(!desired.includes(n))n.remove();
+    const desired=[...fragment.children].map(n=>reuse.get(n)||n);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
 
     renderSignature = signature;
     if (nearBottom) {
