@@ -191,6 +191,7 @@ async function loadMessages() {
         return;
     }
 
+    if (messageMap.size) { const known=[...messageMap.keys()].filter(id=>!id.startsWith("pending-")); for(let i=0;i<known.length;i+=100){ const q=await db.from("messages").select("id").in("id",known.slice(i,i+100)); if(version!==sessionVersion)return; if(!q.error){const visible=new Set(q.data.map(x=>x.id)); for(const id of known.slice(i,i+100))if(!visible.has(id))messageMap.delete(id);}} }
     for (const message of data) {
 
         messageMap.set(message.id, message);
@@ -233,9 +234,7 @@ async function subscribeToMessages() {
                     return;
                 }
 
-                if (payload.new?.id) messageMap.set(payload.new.id, payload.new);
-
-                renderMessages();
+                loadMessages();
 
             }
         )
