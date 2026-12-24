@@ -667,6 +667,8 @@ async function closeChat() {
 
     w6SaveDraft(); w6Reply(null); w6Stars.clear(); $("w6-pin").hidden=true; $("w6-library").close();
     currentUser = null;
+    avatarURLs.clear(); avatarRequest++;
+    for(const id of ["my-avatar","friend-avatar"]) $(id).src="logo.webp";
 
     clearInterval(refreshTimer);
 
@@ -774,34 +776,23 @@ async function initialise() {
 }
 
 
-async function loadProfilePhotos() {
+const avatarURLs = new Map();
+let avatarRequest = 0;
+async function loadProfilePhotos(force=false) {
     if (!currentUser) return;
-
-    const { data: members, error } = await db
-        .from("members")
-        .select("id, avatar_path");
-
-    if (error) return;
-
-    for (const member of members) {
-        const element = member.id === currentUser.id
-            ? $("my-avatar")
-            : $("friend-avatar");
-
-        if (!element) continue;
-
-        element.src = "logo.webp";
-
-        if (!member.avatar_path) continue;
-
-        const { data } = await db.storage
-            .from("wabbie-avatars")
-            .createSignedUrl(member.avatar_path, 3600);
-
-        if (data) {
-            element.src = data.signedUrl;
-        }
-    }
+    const uid=currentUser.id, request=++avatarRequest;
+    const {data:members,error}=await db.from('members').select('id, avatar_path');
+    if(error||currentUser?.id!==uid||request!==avatarRequest)return;
+    await Promise.all(members.map(async member=>{
+        const element=$(member.id===uid?'my-avatar':'friend-avatar');
+        if(!element)return;
+        if(!member.avatar_path){element.src='logo.webp';avatarURLs.delete(member.id);return;}
+        const cached=avatarURLs.get(member.id);
+        if(!force&&cached?.path===member.avatar_path&&cached.until>Date.now()) {if(element.src!==cached.url)element.src=cached.url;return;}
+        const {data}=await db.storage.from('wabbie-avatars').createSignedUrl(member.avatar_path,3600);
+        if(!data||currentUser?.id!==uid||request!==avatarRequest)return;
+        const image=new Image();image.onload=()=>{if(currentUser?.id!==uid||request!==avatarRequest)return;avatarURLs.set(member.id,{path:member.avatar_path,url:data.signedUrl,until:Date.now()+3000000});element.src=data.signedUrl;};image.src=data.signedUrl;
+    }));
 }
 
 $("avatar-input").addEventListener(
@@ -852,7 +843,7 @@ $("avatar-input").addEventListener(
 
             if (error) throw error;
 
-            await loadProfilePhotos();
+            await loadProfilePhotos(true);
 
         } catch (error) {
             alert(error.message);
