@@ -318,18 +318,6 @@ async function renderMessages() {
         message => message.id
     );
 
-    // Avoid rebuilding the chat unnecessarily,
-    // especially while a video is playing.
-
-    if (
-        existingIds.length === newIds.length &&
-        existingIds.every(
-            (id, i) => id === newIds[i]
-        )
-    ) {
-        return;
-    }
-
     const fragment = document.createDocumentFragment();
 
     let previousDate = "";
@@ -371,7 +359,24 @@ async function renderMessages() {
         bubble.className =
             `message ${mine ? "sent" : "received"}`;
 
-        if (message.media_path) {
+        if (
+    message.media_expired ||
+    (
+        message.media_expires_at &&
+        Date.now() >=
+            new Date(message.media_expires_at).getTime()
+    )
+) {
+    const expired = document.createElement("div");
+
+    expired.className = "expired-media";
+
+    expired.textContent =
+        "⌛ This attachment has expired after 7 days.";
+
+    bubble.appendChild(expired);
+
+} else if (message.media_path) {
 
             const url = await getMediaURL(
                 message.media_path
