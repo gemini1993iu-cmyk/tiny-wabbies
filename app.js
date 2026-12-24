@@ -29,7 +29,10 @@ const ALLOWED_TYPES = [
 ];
 
 let currentUser = null;
-let selectedFile = null;
+let selectedFiles = [];
+let reactions = [];
+let friendId = null;
+let renderSignature = "";
 let channel = null;
 let sending = false;
 let messageMap = new Map();
@@ -123,6 +126,8 @@ async function openChat(user) {
     );
 
     currentUser = user;
+    friendId = friend?.id;
+    await refreshActivity();
     await loadProfilePhotos();
 
     $("my-name").textContent = me.display_name;
@@ -146,9 +151,10 @@ async function openChat(user) {
 
         if (currentUser && !document.hidden) {
             loadMessages();
+            refreshActivity();
         }
 
-    }, 15000);
+    }, 5000);
 }
 
 
@@ -189,7 +195,9 @@ async function loadMessages() {
 
     }
 
+    await loadSocial();
     await renderMessages();
+    markVisible();
 }
 
 
@@ -210,7 +218,7 @@ async function subscribeToMessages() {
         .on(
             "postgres_changes",
             {
-                event: "INSERT",
+                event: "*",
                 schema: "public",
                 table: "messages"
             },
@@ -220,10 +228,7 @@ async function subscribeToMessages() {
                     return;
                 }
 
-                messageMap.set(
-                    payload.new.id,
-                    payload.new
-                );
+                if (payload.new?.id) messageMap.set(payload.new.id, payload.new);
 
                 renderMessages();
 
@@ -318,7 +323,10 @@ async function renderMessages() {
         message => message.id
     );
 
+    const signature = JSON.stringify([messages, reactions, messages.map(m => !!m.media_expires_at && Date.now() >= Date.parse(m.media_expires_at))]);
+    if (signature === renderSignature) return;
     const fragment = document.createDocumentFragment();
+    if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='Your little corner of the world. Send a message to begin.'; fragment.append(empty); }
 
     let previousDate = "";
 
@@ -396,10 +404,10 @@ async function renderMessages() {
 
                     bubble.appendChild(image);
 
-                } else {
+                } else if (message.media_type === "video" || message.media_type === "audio") {
 
                     const video =
-                        document.createElement("video");
+                        document.createElement(message.media_type);
 
                     video.src = url;
                     video.controls = true;
@@ -419,7 +427,7 @@ async function renderMessages() {
                 link.className = "media-link";
 
                 link.textContent =
-                    "Open original file ↗";
+                    message.file_name || "Open original file ↗";
 
                 bubble.appendChild(link);
                 
@@ -432,7 +440,7 @@ downloadButton.className = "download-button";
 downloadButton.textContent =
     message.media_type === "image"
         ? "↓ Download image"
-        : "↓ Download video";
+        : "↓ Download file";
 
 downloadButton.onclick = async () => {
     downloadButton.disabled = true;
@@ -460,8 +468,7 @@ downloadButton.onclick = async () => {
         anchor.href = blobUrl;
 
         anchor.download =
-            "TinyWabbies-" +
-            message.media_path.split("/").pop();
+            message.file_name || message.media_path.split("/").pop();
 
         document.body.appendChild(anchor);
         anchor.click();
@@ -479,7 +486,7 @@ downloadButton.onclick = async () => {
         downloadButton.textContent =
             message.media_type === "image"
                 ? "↓ Download image"
-                : "↓ Download video";
+                : "↓ Download file";
     }
 };
 
@@ -542,7 +549,10 @@ if (message.media_expires_at) {
             }
         );
 
+        if (mine) { const receipt = document.createElement('span'); receipt.className='receipt'; receipt.textContent=message.seen_at ? ' · ✓✓ Seen' : ' · ✓ Sent'; time.append(receipt); }
         bubble.appendChild(time);
+        const react = document.createElement('button'); react.type='button'; react.className='reaction-button'; react.textContent='☺ +'; react.title='React to message'; react.onclick=()=>openReactions(bubble,message.id); bubble.append(react);
+        const existing = reactions.filter(r=>r.message_id===message.id); if(existing.length){ const bar=document.createElement('div'); bar.className='reaction-bar'; for(const r of existing){const b=document.createElement('button');b.textContent=r.emoji;b.title=r.user_id===userId?'Remove your reaction':'React';b.onclick=()=>setReaction(message.id,r.emoji);bar.append(b);}bubble.append(bar); }
 
         fragment.appendChild(bubble);
     }
@@ -555,6 +565,7 @@ if (message.media_expires_at) {
         return;
     }
 
+    renderSignature = signature;
     container.replaceChildren(fragment);
 
     if (nearBottom) {
@@ -569,221 +580,15 @@ if (message.media_expires_at) {
 // SELECT IMAGE OR VIDEO
 // ========================================
 
-$("attach-button").addEventListener(
-    "click",
-    () => $("file-input").click()
-);
-
-$("file-input").addEventListener(
-    "change",
-    event => {
-
-        const file = event.target.files[0];
-
-        if (!file) return;
-
-        $("chat-error").textContent = "";
-
-        if (!ALLOWED_TYPES.includes(file.type)) {
-
-            $("chat-error").textContent =
-                "Please select a supported image or video.";
-
-            $("file-input").value = "";
-
-            return;
-        }
-
-        if (file.size > MAX_FILE_SIZE) {
-
-            $("chat-error").textContent =
-                "Files must be smaller than 20 MB.";
-
-            $("file-input").value = "";
-
-            return;
-        }
-
-        selectedFile = file;
-
-        const size =
-            (file.size / 1024 / 1024).toFixed(2);
-
-        $("attachment-name").textContent =
-            `📎 ${file.name} (${size} MB)`;
-
-        $("attachment-preview").hidden = false;
-    }
-);
-
-function clearAttachment() {
-
-    selectedFile = null;
-
-    $("file-input").value = "";
-
-    $("attachment-preview").hidden = true;
-}
-
-$("remove-attachment").addEventListener(
-    "click",
-    clearAttachment
-);
-
-
-// ========================================
-// SEND MESSAGES AND MEDIA
-// ========================================
-
-$("message-form").addEventListener(
-    "submit",
-    async event => {
-
-        event.preventDefault();
-
-        if (!currentUser || sending) return;
-
-        const content =
-            $("message-input").value.trim();
-
-        const file = selectedFile;
-
-        if (!content && !file) return;
-
-        sending = true;
-
-        $("send-button").disabled = true;
-        $("attach-button").disabled = true;
-        $("remove-attachment").disabled = true;
-        $("message-input").disabled = true;
-        $("chat-error").textContent = "";
-
-        let mediaPath = null;
-        let mediaType = null;
-        let uploaded = false;
-        let saved = false;
-
-        const userId = currentUser.id;
-        const version = sessionVersion;
-
-        const messageId = crypto.randomUUID();
-
-        try {
-
-            if (file) {
-
-                $("send-button").textContent = "…";
-
-                const extensions = {
-                    "image/jpeg": "jpg",
-                    "image/png": "png",
-                    "image/gif": "gif",
-                    "image/webp": "webp",
-                    "video/mp4": "mp4",
-                    "video/webm": "webm",
-                    "video/quicktime": "mov"
-                };
-
-                const extension =
-                    extensions[file.type];
-
-                mediaPath =
-                    `${userId}/${crypto.randomUUID()}.${extension}`;
-
-                mediaType =
-                    file.type.startsWith("image/")
-                        ? "image"
-                        : "video";
-
-                const { error: uploadError } =
-                    await db.storage
-                        .from("wabbie-media")
-                        .upload(mediaPath, file, {
-                            contentType: file.type,
-                            upsert: false
-                        });
-
-                if (uploadError) throw uploadError;
-
-                uploaded = true;
-            }
-
-            const { data, error } = await db
-                .from("messages")
-                .insert({
-                    id: messageId,
-                    sender_id: userId,
-                    content: content || null,
-                    media_path: mediaPath,
-                    media_type: mediaType
-                })
-                .select()
-                .single();
-
-            if (error) throw error;
-
-            saved = true;
-
-            if (version !== sessionVersion) return;
-
-            messageMap.set(data.id, data);
-
-            $("message-input").value = "";
-            $("message-input").style.height = "";
-
-            clearAttachment();
-
-            await renderMessages();
-
-            $("messages").scrollTop =
-                $("messages").scrollHeight;
-
-        } catch (error) {
-
-            if (uploaded && !saved) {
-
-                // Check whether the message was saved
-                // before removing its uploaded file.
-
-                const result = await db
-                    .from("messages")
-                    .select("id")
-                    .eq("id", messageId)
-                    .maybeSingle();
-
-                if (!result.error && !result.data) {
-
-                    await db.storage
-                        .from("wabbie-media")
-                        .remove([mediaPath]);
-                }
-            }
-
-            if (version === sessionVersion) {
-
-                $("chat-error").textContent =
-                    error.message ||
-                    "Message could not be sent.";
-
-            }
-
-        } finally {
-
-            sending = false;
-
-            $("send-button").disabled = false;
-            $("attach-button").disabled = false;
-            $("remove-attachment").disabled = false;
-            $("message-input").disabled = false;
-            $("send-button").textContent = "➤";
-
-            if (currentUser) {
-                $("message-input").focus();
-            }
-        }
-    }
-);
-
+const types = {media:'image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime',audio:'audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm,audio/x-wav,audio/aac',document:'application/pdf,text/plain,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/csv'};
+$("attach-button").onclick=()=>{$('attach-menu').hidden=!$('attach-menu').hidden;};
+for(const b of $('attach-menu').querySelectorAll('button')) b.onclick=()=>{ $('file-input').accept=types[b.dataset.kind]; $('attach-menu').hidden=true; $('file-input').click(); };
+function showFiles(){ $('attachment-preview').hidden=!selectedFiles.length; $('attachment-name').textContent=selectedFiles.map(f=>f.name).join(' · '); }
+$('file-input').onchange=e=>{ for(const f of e.target.files){if(f.size>MAX_FILE_SIZE || !Object.values(types).join(',').split(',').includes(f.type)){ $('chat-error').textContent='Unsupported file or larger than 20 MB: '+f.name; continue;} if(selectedFiles.length<10)selectedFiles.push(f); } e.target.value=''; showFiles(); };
+function clearAttachment(){selectedFiles=[]; $('file-input').value=''; showFiles();}
+$('remove-attachment').onclick=clearAttachment;
+$('message-form').onsubmit=async e=>{e.preventDefault();if(!currentUser||sending)return; let content=$('message-input').value.trim(); if(!content&&!selectedFiles.length)return; sending=true; const uid=currentUser.id; $('chat-error').textContent=''; for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=true;
+try{ do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?.name||null}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';if(f)selectedFiles.shift();showFiles();}while(selectedFiles.length);await renderMessages();$('messages').scrollTop=$('messages').scrollHeight;}catch(err){$('chat-error').textContent=err.message;}finally{sending=false;for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
 
 // ========================================
 // KEYBOARD CONTROLS
@@ -842,6 +647,7 @@ async function closeChat() {
     }
 
     messageMap.clear();
+    reactions=[]; friendId=null; renderSignature="";
     mediaCache.clear();
 
     clearAttachment();
@@ -1032,4 +838,14 @@ setInterval(() => {
 }, 60000);
 
 
+const emojiList = Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment('😀😃😄😁😆😅😂🤣😊🙂🙃😉😍🥰😘😋😛😜🤪😎🤩🥳😏😒😔😢😭😤😡🤔🤭🤫😴🥺😳😱🤯🙄😬🤗🫶❤️🩷💜💙💚💛🖤🤍💔💕💞✨⭐🔥🎉🎂🎁🐰🐇🐻🐱🐶🌸🌷🌙☀️👍👎👏🙌🙏👋✌️🤞💯'),x=>x.segment);
+function fillEmoji(el,callback,items=emojiList){el.replaceChildren();for(const emoji of items){const b=document.createElement('button');b.type='button';b.textContent=emoji;b.onclick=()=>callback(emoji);el.append(b);}}
+fillEmoji($('emoji-panel'),emoji=>{const t=$('message-input');t.setRangeText(emoji,t.selectionStart,t.selectionEnd,'end');t.focus();});
+$('emoji-button').onclick=()=>{$('emoji-panel').hidden=!$('emoji-panel').hidden;};
+function openReactions(bubble,id){const old=bubble.querySelector('.reaction-picker');if(old){old.remove();return;}const panel=document.createElement('div');panel.className='reaction-picker';fillEmoji(panel,emoji=>{panel.remove();setReaction(id,emoji);},['❤️','👍','😂','😮','😢','🙏','💜','🐰']);bubble.append(panel);}
+async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
+async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
+async function refreshActivity(){if(!currentUser||document.hidden)return;await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');el.textContent=m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';}}
+let marking=false;async function markVisible(){if(marking||!currentUser||document.hidden||!document.hasFocus())return;const box=$('messages').getBoundingClientRect();const ids=[...$('messages').querySelectorAll('.received[data-message-id]')].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>box.top&&r.top<box.bottom&&!messageMap.get(el.dataset.messageId)?.seen_at;}).map(el=>el.dataset.messageId);if(!ids.length)return;marking=true;try{await db.rpc('wabbie_seen',{ids});}finally{marking=false;}}
+$('messages').addEventListener('scroll',markVisible);window.addEventListener('focus',()=>{refreshActivity();markVisible();});
 initialise();

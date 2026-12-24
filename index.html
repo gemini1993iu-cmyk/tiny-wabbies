@@ -12,7 +12,7 @@
     <title>Tiny Wabbies</title>
 
     <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css?v=3">
+<link rel="stylesheet" href="design.css?v=4">
     <link rel="icon" type="image/webp" href="logo.webp">
 <link rel="apple-touch-icon" href="logo.webp">
 </head>
@@ -133,7 +133,7 @@
 
                 <p>Signed in as</p>
 
-                <strong id="my-name"></strong>
+                <strong id="my-name"></strong><p id="my-active"></p>
 
                 <button id="logout-button">
                     Sign out
@@ -165,7 +165,7 @@
                         Tiny Wabbies
                     </h2>
 
-                    <p id="connection-status"
+                    <p id="friend-active"></p><p id="connection-status"
                        role="status">
                         Connecting...
                     </p>
@@ -223,10 +223,10 @@
                role="alert"></p>
 
 
-            <form id="message-form" class="message-form">
+            <div id="attach-menu" class="picker" hidden><button type="button" data-kind="media">Images / videos</button><button type="button" data-kind="audio">Audio</button><button type="button" data-kind="document">Documents</button></div><div id="emoji-panel" class="picker emoji-grid" hidden></div><form id="message-form" class="message-form">
 
                 <input
-                    id="file-input"
+                    id="file-input" multiple
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime"
                     hidden
@@ -238,10 +238,10 @@
                     class="attach-button"
                     title="Send an image or video"
                     aria-label="Attach media">
-                    ＋
+                    📎
                 </button>
 
-                <textarea
+                <button type="button" id="emoji-button" class="attach-button" aria-label="Emoji keyboard">☺</button><textarea
                     id="message-input"
                     placeholder="Write something sweet..."
                     rows="1"
@@ -272,7 +272,7 @@
         src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
     </script>
 
-    <script src="app.js"></script>
+    <script src="app.js?v=4"></script>
 
 </body>
 </html>
