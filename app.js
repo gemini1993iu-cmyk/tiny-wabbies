@@ -198,8 +198,9 @@ async function loadMessages() {
 
     }
 
-    const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at).map(m=>m.id);
-    if(undelivered.length) await db.rpc('wabbie_delivered',{ids:undelivered});
+    const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at&&!m.deleted_at).map(m=>m.id);
+    if(undelivered.length){const ack=await db.rpc('wabbie_delivered',{ids:undelivered});if(ack.error) console.warn('Delivery acknowledgement failed',ack.error.message);}
+    if(version!==sessionVersion)return;
     await loadSocial();
     await w6Sync();
     await renderMessages();
@@ -562,7 +563,7 @@ if (message.media_expires_at) {
         );
 
         if(message.edited_at && !message.deleted_at) time.prepend('edited · ');
-        if (mine && !message.deleted_at) { const receipt = document.createElement('span'); receipt.className='receipt'+(message.seen_at?' seen':''); receipt.textContent=message.seen_at||message.delivered_at?' ✓✓':' ✓'; receipt.title=message.seen_at?'Seen':message.delivered_at?'Delivered':'Sent'; receipt.setAttribute('aria-label',receipt.title); receipt.classList.toggle('delivered',!!message.delivered_at); time.append(receipt); }
+        if (mine && !message.deleted_at) { const receipt = document.createElement('span'); receipt.className='receipt'+(message.seen_at?' seen':''); receipt.textContent=message.seen_at?' ✓✓ Seen':message.delivered_at?' ✓✓ Delivered':' ✓ Sent'; receipt.title=message.seen_at?'Seen':message.delivered_at?'Delivered':'Sent'; receipt.setAttribute('aria-label',receipt.title); receipt.classList.toggle('delivered',!!message.delivered_at); time.append(receipt); }
         if(w6Stars.has(message.id)&&!message.deleted_at) time.prepend("☆ ");
         bubble.appendChild(time);
         if(!message.deleted_at) {
