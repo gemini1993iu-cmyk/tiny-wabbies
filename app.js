@@ -138,6 +138,8 @@ async function openChat(user) {
     $("chat-name").textContent =
         friend?.display_name || "Contact";
 
+    await window.tw141WarmWall?.(user.id);
+    if(version!==sessionVersion)return;
     $("login-screen").hidden = true;
     $("chat-screen").hidden = false;
 
