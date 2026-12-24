@@ -164,7 +164,11 @@ async function openChat(user) {
 // LOAD CONVERSATION HISTORY
 // ========================================
 
+let tw118Loading=false,tw118Again=false;
 async function loadMessages() {
+ if(tw118Loading){tw118Again=true;return;} tw118Loading=true;try{await tw118Load();}finally{tw118Loading=false;if(tw118Again){tw118Again=false;queueMicrotask(loadMessages);}}
+}
+async function tw118Load() {
 
     if (!currentUser) return;
 
@@ -410,7 +414,7 @@ async function renderMessages() {
 
                     image.src = url;
                     image.alt = "Shared image";
-                    image.loading = "lazy";
+                    image.loading = "lazy"; image.decoding="async"; if(window.tw118Pref?.("dataSaver") && /\.gif$/i.test(message.file_name||"")){image.dataset.deferredSrc=url;image.removeAttribute("src");image.alt="Load GIF";image.addEventListener("click",()=>{image.src=url;delete image.dataset.deferredSrc;},{once:true});}
                     image.className = "message-media";
 
                     bubble.appendChild(image);
@@ -423,7 +427,7 @@ async function renderMessages() {
                     video.src = url;
                     video.controls = true;
                     video.playsInline = true;
-                    video.preload = "metadata";
+                    video.preload = window.tw118Pref?.("dataSaver")?"none":"metadata";
                     video.className = "message-media";
 
                     bubble.appendChild(video);
@@ -588,7 +592,11 @@ if (message.media_expires_at) {
     }
 
     renderSignature = signature;
-    container.replaceChildren(fragment);
+    // Preserve unchanged top-level message nodes, including active media and focus.
+    const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
+    const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
+    const reuse=new Map();for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=[...(n.matches('article')?[n]:n.querySelectorAll('[data-message-id]'))].map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
+    const desired=[...fragment.children].map(n=>reuse.get(n)||n);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}for(const n of [...container.children])if(!desired.includes(n))n.remove();
 
     if (nearBottom) {
         container.scrollTop = container.scrollHeight;
@@ -878,8 +886,8 @@ function appendLinkedText(el,value){const regex=/(https?:\/\/[^\s<>]+|www\.[^\s<
 document.addEventListener('click',e=>{if(activePopup&&!activePopup.contains(e.target)&&!e.target.closest('.message-menu,.reaction-button,.reaction-bar'))dismissPopup();});document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissPopup();});window.addEventListener('resize',dismissPopup);
 async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
 async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
-async function refreshActivity(){if(!currentUser||document.hidden)return;await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');if(!el)continue;const active=m.last_active&&Date.now()-Date.parse(m.last_active)<16000;el.textContent=active?'Active now':m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';el.classList.toggle('tw-online',!!active);}}
-let marking=false;async function markVisible(){if(marking||!currentUser||document.hidden||!document.hasFocus())return;const box=$('messages').getBoundingClientRect();const ids=[...$('messages').querySelectorAll('.received[data-message-id]')].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>box.top&&r.top<box.bottom&&!messageMap.get(el.dataset.messageId)?.seen_at;}).map(el=>el.dataset.messageId);if(!ids.length)return;marking=true;try{await db.rpc('wabbie_seen',{ids});}finally{marking=false;}}
+async function refreshActivity(){if(!currentUser||document.hidden)return;if(!window.tw118Pref?.("presenceOff"))await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');if(!el)continue;const active=m.last_active&&Date.now()-Date.parse(m.last_active)<16000;el.textContent=active?'Active now':m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';el.classList.toggle('tw-online',!!active);}}
+let marking=false;async function markVisible(){if(window.tw118Pref?.("receiptsOff")||marking||!currentUser||document.hidden||!document.hasFocus())return;const box=$('messages').getBoundingClientRect();const ids=[...$('messages').querySelectorAll('.received[data-message-id]')].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>box.top&&r.top<box.bottom&&!messageMap.get(el.dataset.messageId)?.seen_at;}).map(el=>el.dataset.messageId);if(!ids.length)return;marking=true;try{await db.rpc('wabbie_seen',{ids});}finally{marking=false;}}
 $('messages').addEventListener('scroll',markVisible);window.addEventListener('focus',()=>{refreshActivity();markVisible();});
 initialise();
 
