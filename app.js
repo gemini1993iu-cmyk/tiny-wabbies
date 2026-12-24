@@ -128,8 +128,7 @@ async function openChat(user) {
     currentUser = user;
     w6Restore();
     friendId = friend?.id;
-    await refreshActivity();
-    await loadProfilePhotos();
+    void Promise.allSettled([refreshActivity(),loadProfilePhotos()]);
 
     $("my-name").textContent = me.display_name;
 
@@ -143,9 +142,7 @@ async function openChat(user) {
     $("chat-screen").hidden = false;
 
     if (!messageMap.size) { $("messages").innerHTML = '<div class="motion-skeleton" role="status" aria-label="Loading messages"><i></i><i></i><i></i><i></i><i></i></div>'; }
-    await subscribeToMessages();
-
-    await loadMessages();
+    await Promise.all([subscribeToMessages(),loadMessages()]);
 
     clearInterval(refreshTimer);
 
@@ -183,7 +180,7 @@ async function tw118Load() {
         .order("id", {
             ascending: false
         })
-        .limit(100);
+        .limit(40);
 
     if (version !== sessionVersion) return;
 
@@ -202,10 +199,11 @@ async function tw118Load() {
 
     }
 
+    const social=Promise.all([loadSocial(),w6Sync()]);
     const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at&&!m.deleted_at).map(m=>m.id);
     if(undelivered.length){const ack=await db.rpc('wabbie_delivered',{ids:undelivered});if(ack.error) console.warn('Delivery acknowledgement failed',ack.error.message);}
     if(version!==sessionVersion)return;
-    await Promise.all([loadSocial(),w6Sync()]);
+    await social;
     await renderMessages();
     markVisible();
 }
@@ -345,6 +343,8 @@ async function renderMessages() {
     const unreadKey = unread[0]?.id;
     const albumGroups = new Map();
 
+    const paths=[...new Set(messages.filter(m=>m.media_path&&!m.deleted_at&&!m.media_expired&&(!m.media_expires_at||Date.parse(m.media_expires_at)>Date.now())).map(m=>m.media_path))];
+    const mediaPromises=new Map(paths.map(path=>[path,getMediaURL(path).catch(()=>null)]));
     for (const message of messages) {
 
         const date = new Date(message.created_at);
@@ -404,9 +404,7 @@ async function renderMessages() {
 
 } else if (message.media_path) {
 
-            const url = await getMediaURL(
-                message.media_path
-            );
+            const url = await mediaPromises.get(message.media_path);
 
             if (url) {
 
