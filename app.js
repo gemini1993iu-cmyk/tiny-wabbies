@@ -138,13 +138,14 @@ async function openChat(user) {
     $("chat-name").textContent =
         friend?.display_name || "Contact";
 
-    await window.tw141WarmWall?.(user.id);
+    await Promise.race([Promise.resolve().then(()=>window.tw141WarmWall?.(user.id)).catch(()=>{}),new Promise(r=>setTimeout(r,250))]);
     if(version!==sessionVersion)return;
     $("login-screen").hidden = true;
     $("chat-screen").hidden = false;
 
     if (!messageMap.size) { $("messages").innerHTML = '<div class="motion-skeleton" role="status" aria-label="Loading messages"><i></i><i></i><i></i><i></i><i></i></div>'; }
-    await Promise.all([subscribeToMessages(),loadMessages()]);
+    void subscribeToMessages().catch(console.warn);
+    void loadMessages();
 
     clearInterval(refreshTimer);
 
@@ -165,7 +166,7 @@ async function openChat(user) {
 
 let tw118Loading=false,tw118Again=false,tw123Audit=0,tw123AuditSession=-1;
 async function loadMessages() {
- if(tw118Loading){tw118Again=true;return;} tw118Loading=true;try{await tw118Load();}finally{tw118Loading=false;if(tw118Again){tw118Again=false;queueMicrotask(loadMessages);}}
+ if(tw118Loading){tw118Again=true;return;} tw118Loading=true;try{await tw118Load();}catch(e){console.error('Conversation load',e);$('chat-error').textContent='Could not load messages. Retrying…';renderSignature='';}finally{tw118Loading=false;if(tw118Again){tw118Again=false;queueMicrotask(loadMessages);}}
 }
 async function tw118Load() {
 
@@ -201,7 +202,8 @@ async function tw118Load() {
 
     }
 
-    const social=Promise.all([loadSocial(),w6Sync()]);
+    await renderMessages();
+    const social=Promise.allSettled([loadSocial(),w6Sync()]);
     const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at&&!m.deleted_at).map(m=>m.id);
     if(undelivered.length){const ack=await db.rpc('wabbie_delivered',{ids:undelivered});if(ack.error) console.warn('Delivery acknowledgement failed',ack.error.message);}
     if(version!==sessionVersion)return;
@@ -595,13 +597,13 @@ if (message.media_expires_at) {
         return;
     }
 
-    renderSignature = signature;
     // Preserve unchanged top-level message nodes, including active media and focus.
     const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
     const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
     const reuse=new Map();for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=[...(n.matches('article')?[n]:n.querySelectorAll('[data-message-id]'))].map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
     const desired=[...fragment.children].map(n=>reuse.get(n)||n);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}for(const n of [...container.children])if(!desired.includes(n))n.remove();
 
+    renderSignature = signature;
     if (nearBottom) {
         container.scrollTop = container.scrollHeight;
     } else {
