@@ -331,6 +331,9 @@ async function renderMessages() {
     if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='No messages yet. Send a message to begin.'; fragment.append(empty); }
 
     let previousDate = "";
+    const unread = messages.filter(m=>m.sender_id!==userId&&!m.seen_at&&!m.deleted_at);
+    const unreadKey = unread[0]?.id;
+    const albumGroups = new Map();
 
     for (const message of messages) {
 
@@ -358,8 +361,8 @@ async function renderMessages() {
             previousDate = day;
         }
 
-        const bubble =
-            document.createElement("article");
+        if(message.id===unreadKey){const d=document.createElement('div');d.className='tw-unread';d.textContent=`${unread.length} unread message${unread.length===1?'':'s'}`;fragment.append(d);}
+        const bubble = document.createElement("article");
 
         bubble.dataset.messageId = message.id;
 
@@ -537,6 +540,7 @@ if (message.media_expires_at) {
             appendLinkedText(text, message.content);
 
             bubble.appendChild(text);
+            if(!message.media_path && !message.reply_to && isEmojiOnly(message.content)) bubble.classList.add('tw-emoji-only');
         }
 
         const time =
@@ -564,7 +568,11 @@ if (message.media_expires_at) {
           const existing=reactions.filter(r=>r.message_id===message.id);
           if(existing.length){bubble.classList.add('has-reactions'); const bar=document.createElement('button'); bar.type='button'; bar.className='reaction-bar'; bar.textContent=[...new Set(existing.map(r=>r.emoji))].join(' ')+(existing.length>1?' '+existing.length:''); bar.title='View reactions'; bar.onclick=()=>showReactionDetails(bar,message.id); bubble.append(bar);}
         }
-        fragment.appendChild(bubble);
+        if(message.album_id && !message.deleted_at && ['image','video'].includes(message.media_type) && !message.media_expired && (!message.media_expires_at || Date.parse(message.media_expires_at)>Date.now())){
+          let group=albumGroups.get(message.album_id);
+          if(!group || fragment.lastElementChild!==group){group=document.createElement('section');group.className='tw-album '+(mine?'sent':'received');albumGroups.set(message.album_id,group);fragment.append(group);}
+          bubble.classList.add('tw-album-item');group.append(bubble);
+        }else fragment.appendChild(bubble);
     }
 
     if (
@@ -598,7 +606,7 @@ $('file-input').onchange=e=>{ for(const f of e.target.files){if(f.size>MAX_FILE_
 function clearAttachment(){selectedFiles=[]; $('file-input').value=''; showFiles();}
 $('remove-attachment').onclick=clearAttachment;
 $('message-form').onsubmit=async e=>{e.preventDefault();if(!currentUser||sending)return; let content=$('message-input').value.trim(); if(!content&&!selectedFiles.length)return; sending=true; $('iris-network').textContent='Sending…'; $('iris-network').hidden=false; const uid=currentUser.id; $('chat-error').textContent=''; for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=true;
-try{ do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?.name||null,reply_to:w6ReplyId}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';w6Reply(null);w6SaveDraft();if(f)selectedFiles.shift();showFiles();}while(selectedFiles.length);await renderMessages();$('messages').scrollTop=$('messages').scrollHeight;}catch(err){$('chat-error').textContent=err.message;}finally{sending=false;irisNetwork();for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
+try{ const albumId=selectedFiles.length>1&&selectedFiles.every(f=>/^(image|video)\//.test(f.type))?crypto.randomUUID():null; do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?.name||null,reply_to:w6ReplyId,...(albumId?{album_id:albumId}:{})}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';w6Reply(null);w6SaveDraft();if(f)selectedFiles.shift();showFiles();}while(selectedFiles.length);await renderMessages();$('messages').scrollTop=$('messages').scrollHeight;}catch(err){$('chat-error').textContent=err.message;}finally{sending=false;irisNetwork();for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
 
 // ========================================
 // KEYBOARD CONTROLS
@@ -884,7 +892,7 @@ async function w6Sync(){if(!currentUser)return;const uid=currentUser.id;const [s
 async function w6Star(id){if(!currentUser)return;const q=w6Stars.has(id)?await db.from('wabbie_stars').delete().eq('message_id',id).eq('user_id',currentUser.id):await db.from('wabbie_stars').insert({message_id:id,user_id:currentUser.id});if(q.error)return w6Error(q.error);await w6Sync();await renderMessages();}
 async function w6Pin(id){const q=await db.from('wabbie_pin').upsert({slot:1,message_id:id});if(q.error)return w6Error(q.error);await w6Sync();}
 async function w6Jump(id){if(!currentUser)return;const uid=currentUser.id;const q=await db.from('messages').select('*').eq('id',id).maybeSingle();if(currentUser?.id!==uid)return;if(q.error||!q.data)return w6Error(q.error||'Message unavailable');messageMap.set(id,q.data);await renderMessages();$('w6-library').close();const el=[...$('messages').querySelectorAll('[data-message-id]')].find(x=>x.dataset.messageId===id);if(el){el.scrollIntoView({block:'center'});el.classList.add('w6-highlight');setTimeout(()=>el.classList.remove('w6-highlight'),1800);}}
-async function w6Library(){const token=++w6Request;const uid=currentUser?.id;if(!uid)return;const results=$('w6-results');results.replaceChildren();$('w6-status').textContent='Loading…';let q=db.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).limit(100);const term=$('w6-query').value.trim();if(w6Mode==='stars'){if(!w6Stars.size){$('w6-status').textContent='No saved messages yet.';return;}q=q.in('id',[...w6Stars]);}if(w6Mode==='media')q=q.not('media_path','is',null).gt('media_expires_at',new Date().toISOString());if(term)q=q.ilike('content','%'+term.replace(/[%_\\]/g,'\\$&')+'%');const {data,error}=await q;if(token!==w6Request||currentUser?.id!==uid)return;$('w6-status').textContent=error?error.message:data.length?`${data.length} result(s) · newest first`:'Nothing found.';for(const m of data||[]){const b=w6Button(w6Summary(m),()=>w6Jump(m.id));const time=document.createElement('small');time.textContent=new Date(m.created_at).toLocaleString();b.append(time);results.append(b);}}
+async function w6Library(){const token=++w6Request;const uid=currentUser?.id;if(!uid)return;const results=$('w6-results');results.replaceChildren();results.classList.toggle('tw-library-grid',w6Mode!=='search');$('w6-status').textContent='Loading…';let q=db.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).limit(100);const term=$('w6-query').value.trim();if(w6Mode==='stars'){if(!w6Stars.size){$('w6-status').textContent='No saved messages yet.';return;}q=q.in('id',[...w6Stars]);}if(w6Mode==='media')q=q.not('media_path','is',null).gt('media_expires_at',new Date().toISOString());if(term)q=q.ilike('content','%'+term.replace(/[%_\\]/g,'\\$&')+'%');const {data,error}=await q;if(token!==w6Request||currentUser?.id!==uid)return;$('w6-status').textContent=error?error.message:data.length?`${data.length} result(s) · newest first`:'Nothing found.';for(const m of data||[]){const b=w6Button(w6Summary(m),()=>w6Jump(m.id));if(w6Mode!=="search") decorateLibraryCard(b,m);const time=document.createElement('small');time.textContent=new Date(m.created_at).toLocaleString();b.append(time);results.append(b);}}
 for(const [id,mode,title] of [['w6-search','search','Find a message'],['w6-stars','stars','Saved messages'],['w6-media','media','Shared files']])$(id).onclick=()=>{w6Mode=mode;$('w6-title').textContent=title;$('w6-query').value='';$('w6-query').hidden=mode!=='search';$('w6-library').showModal();w6Library();};
 $('w6-close').onclick=()=>$('w6-library').close();let w6Timer;$('w6-query').oninput=()=>{clearTimeout(w6Timer);w6Timer=setTimeout(w6Library,300);};
 $('w6-older').onclick=async()=>{if(!currentUser||!messageMap.size)return;const uid=currentUser.id;const oldest=[...messageMap.values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))[0];const q=await db.from('messages').select('*').or(`created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100);if(currentUser?.id!==uid)return;if(q.error)return w6Error(q.error);if(!q.data.length){$('chat-error').textContent='Beginning of your conversation.';return;}const box=$('messages'),h=box.scrollHeight,top=box.scrollTop;for(const m of q.data)messageMap.set(m.id,m);await renderMessages();box.scrollTop=top+box.scrollHeight-h;};
