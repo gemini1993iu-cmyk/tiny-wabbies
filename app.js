@@ -164,7 +164,7 @@ async function openChat(user) {
 // LOAD CONVERSATION HISTORY
 // ========================================
 
-let tw118Loading=false,tw118Again=false;
+let tw118Loading=false,tw118Again=false,tw123Audit=0,tw123AuditSession=-1;
 async function loadMessages() {
  if(tw118Loading){tw118Again=true;return;} tw118Loading=true;try{await tw118Load();}finally{tw118Loading=false;if(tw118Again){tw118Again=false;queueMicrotask(loadMessages);}}
 }
@@ -195,7 +195,7 @@ async function tw118Load() {
         return;
     }
 
-    if (messageMap.size) { const known=[...messageMap.keys()].filter(id=>!id.startsWith("pending-")); for(let i=0;i<known.length;i+=100){ const q=await db.from("messages").select("id").in("id",known.slice(i,i+100)); if(version!==sessionVersion)return; if(!q.error){const visible=new Set(q.data.map(x=>x.id)); for(const id of known.slice(i,i+100))if(!visible.has(id))messageMap.delete(id);}} }
+    if (messageMap.size && (tw123AuditSession!==version || Date.now()-tw123Audit>60000)) { tw123Audit=Date.now();tw123AuditSession=version; const known=[...messageMap.keys()].filter(id=>!id.startsWith("pending-")); for(let i=0;i<known.length;i+=100){ const q=await db.from("messages").select("id").in("id",known.slice(i,i+100)); if(version!==sessionVersion)return; if(!q.error){const visible=new Set(q.data.map(x=>x.id)); for(const id of known.slice(i,i+100))if(!visible.has(id))messageMap.delete(id);}} }
     for (const message of data) {
 
         messageMap.set(message.id, message);
@@ -205,8 +205,7 @@ async function tw118Load() {
     const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at&&!m.deleted_at).map(m=>m.id);
     if(undelivered.length){const ack=await db.rpc('wabbie_delivered',{ids:undelivered});if(ack.error) console.warn('Delivery acknowledgement failed',ack.error.message);}
     if(version!==sessionVersion)return;
-    await loadSocial();
-    await w6Sync();
+    await Promise.all([loadSocial(),w6Sync()]);
     await renderMessages();
     markVisible();
 }
@@ -270,7 +269,11 @@ async function subscribeToMessages() {
 // MEDIA ACCESS
 // ========================================
 
+const tw123MediaPending=new Map();
 async function getMediaURL(path) {
+ if(tw123MediaPending.has(path))return tw123MediaPending.get(path);const task=tw123GetMediaURL(path);tw123MediaPending.set(path,task);try{return await task}finally{tw123MediaPending.delete(path)}
+}
+async function tw123GetMediaURL(path) {
 
     const cached = mediaCache.get(path);
 
@@ -333,7 +336,7 @@ async function renderMessages() {
     );
 
     const signature = JSON.stringify([messages, reactions, [...w6Stars], messages.map(m => !!m.media_expires_at && Date.now() >= Date.parse(m.media_expires_at))]);
-    if (signature === renderSignature) return;
+    if (signature === renderSignature && !$("messages").querySelector(".motion-skeleton")) return;
     const fragment = document.createDocumentFragment();
     if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='No messages yet. Send a message to begin.'; fragment.append(empty); }
 
@@ -904,6 +907,6 @@ $('w6-older').onclick=async()=>{if(!currentUser||!messageMap.size)return;const u
 (()=>{const list=document.getElementById('messages'), latest=document.getElementById('w7-latest'), avatar=document.getElementById('friend-avatar'), side=document.getElementById('w7-side-avatar');const sync=()=>{latest.hidden=list.scrollHeight-list.clientHeight-list.scrollTop<180;};list.addEventListener('scroll',sync,{passive:true});new MutationObserver(sync).observe(list,{childList:true});latest.addEventListener('click',()=>{list.scrollTop=list.scrollHeight;sync();});const mirror=()=>{side.src=avatar.getAttribute('src')||'logo.webp';};new MutationObserver(mirror).observe(avatar,{attributes:true,attributeFilter:['src']});mirror();for(const img of [avatar,side,document.getElementById('my-avatar')])img.addEventListener('error',()=>{if(!img.src.endsWith('/logo.webp'))img.src='logo.webp';});})();
 
 function irisNetwork(){const el=$('iris-network');el.hidden=navigator.onLine;el.textContent=navigator.onLine?'':'Offline — check your connection before sending.';}
-(()=>{const prefs={theme:'ink',density:'normal',size:'14',wall:true};try{Object.assign(prefs,JSON.parse(localStorage.getItem('iris-appearance')||'{}'));}catch{} const apply=()=>{document.body.dataset.irisTheme=prefs.theme;document.body.dataset.irisDensity=prefs.density;document.body.dataset.irisWall=String(prefs.wall);document.body.style.setProperty('--iris-size',prefs.size+'px');for(const key of ['theme','density','size'])$('iris-'+key).value=prefs[key];$('iris-wall').checked=prefs.wall;try{localStorage.setItem('iris-appearance',JSON.stringify(prefs));}catch{}};apply();for(const key of ['theme','density','size','wall'])$('iris-'+key).onchange=e=>{prefs[key]=key==='wall'?e.target.checked:e.target.value;apply();};$('iris-reset').onclick=()=>{Object.assign(prefs,{theme:'ink',density:'normal',size:'14',wall:true});apply();};$('iris-settings').onclick=()=>$('iris-dialog').showModal();$('iris-close').onclick=()=>$('iris-dialog').close();$('iris-image-close').onclick=()=>$('iris-image').close();$('iris-image').addEventListener('close',()=>{$('iris-image').querySelector('img').removeAttribute('src');});const list=$('messages');const openImage=img=>{if(!img.src)return;$('iris-image').querySelector('img').src=img.src;$('iris-image').showModal();};list.addEventListener('click',e=>{if(e.target.matches('img.message-media'))openImage(e.target);});list.addEventListener('keydown',e=>{if(e.target.matches('img.message-media')&&['Enter',' '].includes(e.key)){e.preventDefault();openImage(e.target);}});const decorate=()=>{for(const img of list.querySelectorAll('img.message-media')){img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Open shared image');} };new MutationObserver(decorate).observe(list,{childList:true,subtree:true});decorate();document.addEventListener('keydown',e=>{if(!currentUser)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){e.preventDefault();$('w6-search').click();$('w6-query').focus();}if(e.key==='Escape'){for(const id of ['emoji-panel','attach-menu'])$(id).hidden=true;}});window.addEventListener('online',irisNetwork);window.addEventListener('offline',irisNetwork);irisNetwork();const input=$('message-input');const resize=()=>{input.style.height='auto';input.style.height=Math.min(144,input.scrollHeight)+'px';};input.addEventListener('input',resize);$('message-form').addEventListener('submit',()=>setTimeout(resize,0));})();
+(()=>{const prefs={theme:'ink',density:'normal',size:'14',wall:true};try{Object.assign(prefs,JSON.parse(localStorage.getItem('iris-appearance')||'{}'));}catch{} const apply=()=>{document.body.dataset.irisTheme=prefs.theme;document.body.dataset.irisDensity=prefs.density;document.body.dataset.irisWall=String(prefs.wall);document.body.style.setProperty('--iris-size',prefs.size+'px');for(const key of ['theme','density','size'])$('iris-'+key).value=prefs[key];$('iris-wall').checked=prefs.wall;try{localStorage.setItem('iris-appearance',JSON.stringify(prefs));}catch{}};apply();for(const key of ['theme','density','size','wall'])$('iris-'+key).onchange=e=>{prefs[key]=key==='wall'?e.target.checked:e.target.value;apply();};$('iris-reset').onclick=()=>{Object.assign(prefs,{theme:'ink',density:'normal',size:'14',wall:true});apply();};$('iris-settings').onclick=()=>$('iris-dialog').showModal();$('iris-close').onclick=()=>$('iris-dialog').close();$('iris-image-close').onclick=()=>$('iris-image').close();$('iris-image').addEventListener('close',()=>{$('iris-image').querySelector('img').removeAttribute('src');});const list=$('messages');const openImage=img=>{if(!img.src)return;$('iris-image').querySelector('img').src=img.src;$('iris-image').showModal();};list.addEventListener('click',e=>{if(e.target.matches('img.message-media'))openImage(e.target);});list.addEventListener('keydown',e=>{if(e.target.matches('img.message-media')&&['Enter',' '].includes(e.key)){e.preventDefault();openImage(e.target);}});const decorate=()=>{for(const img of list.querySelectorAll('img.message-media')){img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Open shared image');} };new MutationObserver(decorate).observe(list,{childList:true,subtree:true});decorate();document.addEventListener('keydown',e=>{if(!currentUser)return;if(e.key==='Escape'){for(const id of ['emoji-panel','attach-menu'])$(id).hidden=true;}});window.addEventListener('online',irisNetwork);window.addEventListener('offline',irisNetwork);irisNetwork();const input=$('message-input');const resize=()=>{input.style.height='auto';input.style.height=Math.min(144,input.scrollHeight)+'px';};input.addEventListener('input',resize);$('message-form').addEventListener('submit',()=>setTimeout(resize,0));})();
 
 function formatLastActive(value){const d=new Date(value),n=new Date();const day=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/86400000;const age=day(n)-day(d),time=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});return age===0?time:age>0&&age<=7?d.toLocaleDateString([],{weekday:'long'})+' at '+time:d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})+' at '+time;}
