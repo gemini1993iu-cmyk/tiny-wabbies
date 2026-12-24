@@ -12,7 +12,7 @@
     <title>Tiny Wabbies</title>
 
     <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css?v=7">
+<link rel="stylesheet" href="design.css?v=8">
     <link rel="icon" type="image/webp" href="logo.webp">
 <link rel="apple-touch-icon" href="logo.webp">
 </head>
@@ -23,7 +23,7 @@
 
     <section id="login-screen" class="login-screen">
 
-        <div class="atelier-cover" aria-hidden="true"><span class="edition">Tiny Wabbies / Private correspondence</span><h2>tiny<br>wabbies.</h2><footer><span>Two people.<br>One little world.</span><img class="stamp" src="logo.webp" alt=""></footer></div><div class="login-card">
+        <div class="atelier-cover" aria-hidden="true"><span class="edition">Tiny Wabbies / Iris</span><h2>tiny<br>wabbies.</h2><footer><span>Messaging platform</span><img class="stamp" src="logo.webp" alt=""></footer></div><div class="login-card">
 
             <img class="official-logo"
      src="logo.webp"
@@ -32,7 +32,7 @@
             <h1>Tiny Wabbies</h1>
 
             <p class="subtitle">
-                Our little corner of the world.
+                Sign in to your account.
             </p>
 
             <form id="login-form">
@@ -58,7 +58,7 @@
                 >
 
                 <button id="login-button" type="submit">
-                    Enter our little world ♡
+                    Sign in
                 </button>
 
                 <p id="login-error"
@@ -68,7 +68,7 @@
             </form>
 
             <div class="private-label">
-                A space for wabbies.
+                
             </div>
 
         </div>
@@ -90,7 +90,7 @@
 
                 <div>
                     <h2>Tiny Wabbies</h2>
-                    <p>Made for us.</p>
+                    <p></p>
                 </div>
 
             </div>
@@ -105,15 +105,15 @@
 
                 <div>
                     <strong id="friend-name">
-                        Little Wabbie
+                        Contact
                     </strong>
 
-                    <p>Our private chat</p>
+                    <p>Conversation</p>
                 </div>
 
             </div>
 
-            <div class="atelier-note">A little corner<br>of the world, just for us.</div><div class="sidebar-bottom">
+            <div class="sidebar-bottom">
 
                 <img id="my-avatar"
      class="profile-photo"
@@ -180,12 +180,12 @@
                     ↪
                 </button>
 
-                <span class="header-heart">♡</span>
+                <button id="iris-settings" type="button" aria-label="Appearance settings" title="Appearance settings">⚙</button>
 
             </header>
 
 
-            <nav class="w6-tools" aria-label="Conversation tools"><button id="w6-search" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg> Search</button><button id="w6-stars" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg> Keepsakes</button><button id="w6-media" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3Z"/></svg> Shared files</button><button id="w6-older" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg> Older</button></nav><div id="w6-pin" hidden></div><div id="messages" class="messages"
+            <nav class="w6-tools" aria-label="Conversation tools"><button id="w6-search" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg> Search</button><button id="w6-stars" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg> Saved messages</button><button id="w6-media" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3Z"/></svg> Shared files</button><button id="w6-older" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg> Older</button></nav><div id="w6-pin" hidden></div><div id="messages" class="messages"
                  role="log"
                  aria-label="Conversation">
 
@@ -193,11 +193,10 @@
 
                     <span>🐰</span>
 
-                    <h3>Welcome, Wabbies!</h3>
+                    <h3>No messages yet</h3>
 
                     <p>
-                        Every little conversation
-                        starts somewhere.
+                        Send a message to begin.
                     </p>
 
                 </div>
@@ -209,16 +208,16 @@
                  class="attachment-preview"
                  hidden>
 
-                <span id="attachment-name"></span>
+                <div id="attachment-name"></div>
 
                 <button id="remove-attachment"
-                        aria-label="Remove attachment">
+                        aria-label="Remove all attachments" title="Remove all attachments">
                     ✕
                 </button>
 
             </div>
 
-            <p id="chat-error"
+            <div id="iris-network" role="status" hidden></div><p id="chat-error"
                class="error chat-error"
                role="alert"></p>
 
@@ -243,7 +242,7 @@
 
                 <button type="button" id="emoji-button" class="attach-button" aria-label="Emoji keyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M8 14q4 5 8 0M8 8h.01M16 8h.01"/></svg></button><textarea
                     id="message-input"
-                    placeholder="Write something sweet..."
+                    placeholder="Type a message"
                     rows="1"
                     maxlength="4000"
                     aria-label="Message"
@@ -260,7 +259,7 @@
             </form>
 
             <button id="w7-latest" type="button" hidden>↓ Latest messages</button><footer class="chat-footer">
-                Tiny Wabbies ♡ Just the two of us
+                
             </footer>
 
         </section>
@@ -268,12 +267,12 @@
     </main>
 
 
-    <dialog id="w6-library"><header><h2 id="w6-title">Keepsakes</h2><button id="w6-close" type="button" aria-label="Close">×</button></header><input id="w6-query" type="search" placeholder="Find a message" aria-label="Search messages"><p id="w6-status" role="status"></p><div id="w6-results"></div></dialog><dialog id="edit-dialog"><form id="edit-form"><h2>Edit message</h2><textarea id="edit-text" maxlength="4000" required></textarea><p id="edit-error" role="alert"></p><div><button type="button" onclick="document.getElementById('edit-dialog').close()">Cancel</button><button type="submit">Save changes</button></div></form></dialog>
+    <dialog id="w6-library"><header><h2 id="w6-title">Saved messages</h2><button id="w6-close" type="button" aria-label="Close">×</button></header><input id="w6-query" type="search" placeholder="Find a message" aria-label="Search messages"><p id="w6-status" role="status"></p><div id="w6-results"></div></dialog><dialog id="edit-dialog"><form id="edit-form"><h2>Edit message</h2><textarea id="edit-text" maxlength="4000" required></textarea><p id="edit-error" role="alert"></p><div><button type="button" onclick="document.getElementById('edit-dialog').close()">Cancel</button><button type="submit">Save changes</button></div></form></dialog>
     <script
         src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
     </script>
 
-    <script src="app.js?v=7"></script>
+    <dialog id="iris-dialog"><header><h2>Appearance</h2><button id="iris-close" type="button" aria-label="Close">×</button></header><label for="iris-theme">Palette</label><select id="iris-theme"><option value="ink">Iris ink</option><option value="plum">Black plum</option><option value="paper">Lilac paper</option></select><label for="iris-density">Message spacing</label><select id="iris-density"><option value="normal">Comfortable</option><option value="compact">Compact</option></select><label for="iris-size">Message text size</label><select id="iris-size"><option value="14">Standard</option><option value="16">Large</option><option value="18">Extra large</option></select><label><input type="checkbox" id="iris-wall"> Show wallpaper</label><p>Preferences are saved in this browser.</p><button id="iris-reset" type="button">Reset appearance</button><hr><h3>Keyboard shortcuts</h3><p>Ctrl / ⌘ + K — Search<br>Escape — Close menus<br>Shift + Enter — New line</p></dialog><dialog id="iris-image"><button id="iris-image-close" type="button" aria-label="Close image">×</button><img alt="Shared image"></dialog><script src="app.js?v=8"></script>
 
 </body>
 </html>
