@@ -197,6 +197,8 @@ async function loadMessages() {
 
     }
 
+    const undelivered=data.filter(m=>m.sender_id!==currentUser?.id&&!m.delivered_at).map(m=>m.id);
+    if(undelivered.length) await db.rpc('wabbie_delivered',{ids:undelivered});
     await loadSocial();
     await w6Sync();
     await renderMessages();
@@ -528,7 +530,8 @@ if (message.media_expires_at) {
             }
         }
 
-        if (message.content && !message.deleted_at) {
+        if(message.checklist && !message.deleted_at) { bubble.append(window.twChecklist(message)); }
+        if (message.content && !message.deleted_at && !message.checklist) {
 
             const text =
                 document.createElement("p");
@@ -560,7 +563,7 @@ if (message.media_expires_at) {
         );
 
         if(message.edited_at && !message.deleted_at) time.prepend('edited · ');
-        if (mine && !message.deleted_at) { const receipt = document.createElement('span'); receipt.className='receipt'+(message.seen_at?' seen':''); receipt.textContent=message.seen_at?' ✓✓':' ✓'; receipt.title=message.seen_at?'Seen':'Sent'; time.append(receipt); }
+        if (mine && !message.deleted_at) { const receipt = document.createElement('span'); receipt.className='receipt'+(message.seen_at?' seen':''); receipt.textContent=message.seen_at||message.delivered_at?' ✓✓':' ✓'; receipt.title=message.seen_at?'Seen':message.delivered_at?'Delivered':'Sent'; receipt.setAttribute('aria-label',receipt.title); receipt.classList.toggle('delivered',!!message.delivered_at); time.append(receipt); }
         if(w6Stars.has(message.id)&&!message.deleted_at) time.prepend("☆ ");
         bubble.appendChild(time);
         if(!message.deleted_at) {
@@ -607,7 +610,7 @@ $('file-input').onchange=e=>{ for(const f of e.target.files){if(f.size>MAX_FILE_
 function clearAttachment(){selectedFiles=[]; $('file-input').value=''; showFiles();}
 $('remove-attachment').onclick=clearAttachment;
 $('message-form').onsubmit=async e=>{e.preventDefault();if(!currentUser||sending)return; let content=$('message-input').value.trim(); if(!content&&!selectedFiles.length)return; sending=true; $('iris-network').textContent='Sending…'; $('iris-network').hidden=false; const uid=currentUser.id; $('chat-error').textContent=''; for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=true;
-try{ const totalFiles=selectedFiles.length;let doneFiles=0;window.twUploadProgress?.(0,totalFiles); const albumId=selectedFiles.length>1&&selectedFiles.every(f=>/^(image|video)\//.test(f.type))?crypto.randomUUID():null; do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?.name||null,reply_to:w6ReplyId,...(albumId?{album_id:albumId}:{})}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';w6Reply(null);w6SaveDraft();if(f){selectedFiles.shift();window.twUploadProgress?.(++doneFiles,totalFiles);}showFiles();}while(selectedFiles.length);await renderMessages();$('messages').scrollTop=$('messages').scrollHeight;}catch(err){$('chat-error').textContent=err.message;}finally{window.twUploadProgress?.(0,0);sending=false;irisNetwork();for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
+try{ const totalFiles=selectedFiles.length;let doneFiles=0;window.twUploadProgress?.(0,totalFiles); const albumId=selectedFiles.length>1&&selectedFiles.every(f=>/^(image|video)\//.test(f.type))?crypto.randomUUID():null; do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?(kind==='image'?'TW-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+id.slice(0,8)+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[f.type]||'img'):f.name):null,reply_to:w6ReplyId,...(albumId?{album_id:albumId}:{})}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';w6Reply(null);w6SaveDraft();if(f){selectedFiles.shift();window.twUploadProgress?.(++doneFiles,totalFiles);}showFiles();}while(selectedFiles.length);await renderMessages();$('messages').scrollTop=$('messages').scrollHeight;}catch(err){$('chat-error').textContent=err.message;}finally{window.twUploadProgress?.(0,0);sending=false;irisNetwork();for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
 
 // ========================================
 // KEYBOARD CONTROLS
@@ -875,7 +878,7 @@ function appendLinkedText(el,value){const regex=/(https?:\/\/[^\s<>]+|www\.[^\s<
 document.addEventListener('click',e=>{if(activePopup&&!activePopup.contains(e.target)&&!e.target.closest('.message-menu,.reaction-button,.reaction-bar'))dismissPopup();});document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissPopup();});window.addEventListener('resize',dismissPopup);
 async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
 async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
-async function refreshActivity(){if(!currentUser||document.hidden)return;await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');el.textContent=m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';}}
+async function refreshActivity(){if(!currentUser||document.hidden)return;await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');if(!el)continue;const active=m.last_active&&Date.now()-Date.parse(m.last_active)<16000;el.textContent=active?'Active now':m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';el.classList.toggle('tw-online',!!active);}}
 let marking=false;async function markVisible(){if(marking||!currentUser||document.hidden||!document.hasFocus())return;const box=$('messages').getBoundingClientRect();const ids=[...$('messages').querySelectorAll('.received[data-message-id]')].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>box.top&&r.top<box.bottom&&!messageMap.get(el.dataset.messageId)?.seen_at;}).map(el=>el.dataset.messageId);if(!ids.length)return;marking=true;try{await db.rpc('wabbie_seen',{ids});}finally{marking=false;}}
 $('messages').addEventListener('scroll',markVisible);window.addEventListener('focus',()=>{refreshActivity();markVisible();});
 initialise();
