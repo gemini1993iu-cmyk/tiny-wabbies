@@ -7,12 +7,12 @@
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <meta name="theme-color" content="#805477">
+    <meta name="theme-color" content="#201b29">
 
     <title>Tiny Wabbies</title>
 
     <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css?v=6">
+<link rel="stylesheet" href="design.css?v=7">
     <link rel="icon" type="image/webp" href="logo.webp">
 <link rel="apple-touch-icon" href="logo.webp">
 </head>
@@ -23,7 +23,7 @@
 
     <section id="login-screen" class="login-screen">
 
-        <div class="login-card">
+        <div class="atelier-cover" aria-hidden="true"><span class="edition">Tiny Wabbies / Private correspondence</span><h2>tiny<br>wabbies.</h2><footer><span>Two people.<br>One little world.</span><img class="stamp" src="logo.webp" alt=""></footer></div><div class="login-card">
 
             <img class="official-logo"
      src="logo.webp"
@@ -101,7 +101,7 @@
 
             <div class="conversation">
 
-                <div class="avatar">♡</div>
+                <div class="avatar"><img id="w7-side-avatar" src="logo.webp" alt=""></div>
 
                 <div>
                     <strong id="friend-name">
@@ -113,7 +113,7 @@
 
             </div>
 
-            <div class="sidebar-bottom">
+            <div class="atelier-note">A little corner<br>of the world, just for us.</div><div class="sidebar-bottom">
 
                 <img id="my-avatar"
      class="profile-photo"
@@ -185,7 +185,7 @@
             </header>
 
 
-            <nav class="w6-tools" aria-label="Conversation tools"><button id="w6-search" type="button">⌕ Search</button><button id="w6-stars" type="button">☆ Keepsakes</button><button id="w6-media" type="button">▧ Shared files</button><button id="w6-older" type="button">↑ Older</button></nav><div id="w6-pin" hidden></div><div id="messages" class="messages"
+            <nav class="w6-tools" aria-label="Conversation tools"><button id="w6-search" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg> Search</button><button id="w6-stars" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9Z"/></svg> Keepsakes</button><button id="w6-media" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h7l2 2h9v11H3Z"/></svg> Shared files</button><button id="w6-older" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg> Older</button></nav><div id="w6-pin" hidden></div><div id="messages" class="messages"
                  role="log"
                  aria-label="Conversation">
 
@@ -238,10 +238,10 @@
                     class="attach-button"
                     title="Send an image or video"
                     aria-label="Attach media">
-                    📎
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13l7-7a3 3 0 0 1 4 4l-9 9a5 5 0 0 1-7-7l9-9"/></svg>
                 </button>
 
-                <button type="button" id="emoji-button" class="attach-button" aria-label="Emoji keyboard">☺</button><textarea
+                <button type="button" id="emoji-button" class="attach-button" aria-label="Emoji keyboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M8 14q4 5 8 0M8 8h.01M16 8h.01"/></svg></button><textarea
                     id="message-input"
                     placeholder="Write something sweet..."
                     rows="1"
@@ -254,12 +254,12 @@
                     id="send-button"
                     class="send-button"
                     aria-label="Send message">
-                    ➤
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 19 9-19 9 4-9-4-9Zm4 9h15"/></svg>
                 </button>
 
             </form>
 
-            <footer class="chat-footer">
+            <button id="w7-latest" type="button" hidden>↓ Latest messages</button><footer class="chat-footer">
                 Tiny Wabbies ♡ Just the two of us
             </footer>
 
@@ -273,7 +273,7 @@
         src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
     </script>
 
-    <script src="app.js?v=6"></script>
+    <script src="app.js?v=7"></script>
 
 </body>
 </html>
