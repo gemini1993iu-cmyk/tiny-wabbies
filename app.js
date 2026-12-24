@@ -322,7 +322,7 @@ async function renderMessages() {
         container.clientHeight < 180;
 
     const previousScroll = container.scrollTop;
-    const viewportTop=container.getBoundingClientRect().top; const anchor=!nearBottom&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>viewportTop); const anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
+    const viewportTop=container.getBoundingClientRect().top; const anchor=nearBottom?null:[...container.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>viewportTop); const anchorId=anchor?.dataset?.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
 
     const messages = [...messageMap.values()]
         .sort((a, b) =>
