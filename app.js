@@ -319,6 +319,7 @@ async function renderMessages() {
         container.clientHeight < 180;
 
     const previousScroll = container.scrollTop;
+    const viewportTop=container.getBoundingClientRect().top; const anchor=!nearBottom&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>viewportTop); const anchorId=anchor?.dataset.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
 
     const messages = [...messageMap.values()]
         .sort((a, b) =>
@@ -604,7 +605,7 @@ if (message.media_expires_at) {
     if (nearBottom) {
         container.scrollTop = container.scrollHeight;
     } else {
-        container.scrollTop = previousScroll;
+        const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); if(Math.abs(container.scrollTop-previousScroll)<3){if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
     }
 }
 
