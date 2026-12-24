@@ -12,7 +12,7 @@
     <title>Tiny Wabbies</title>
 
     <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="design.css?v=4">
+<link rel="stylesheet" href="design.css?v=5">
     <link rel="icon" type="image/webp" href="logo.webp">
 <link rel="apple-touch-icon" href="logo.webp">
 </head>
@@ -268,11 +268,12 @@
     </main>
 
 
+    <dialog id="edit-dialog"><form id="edit-form"><h2>Edit message</h2><textarea id="edit-text" maxlength="4000" required></textarea><p id="edit-error" role="alert"></p><div><button type="button" onclick="document.getElementById('edit-dialog').close()">Cancel</button><button type="submit">Save changes</button></div></form></dialog>
     <script
         src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
     </script>
 
-    <script src="app.js?v=4"></script>
+    <script src="app.js?v=5"></script>
 
 </body>
 </html>

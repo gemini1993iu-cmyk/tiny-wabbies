@@ -367,7 +367,9 @@ async function renderMessages() {
         bubble.className =
             `message ${mine ? "sent" : "received"}`;
 
-        if (
+        if (message.deleted_at) {
+ const notice=document.createElement("p"); notice.className="deleted-message"; notice.textContent="This message was deleted"; bubble.append(notice);
+} else if (
     message.media_expired ||
     (
         message.media_expires_at &&
@@ -519,7 +521,7 @@ if (message.media_expires_at) {
             }
         }
 
-        if (message.content) {
+        if (message.content && !message.deleted_at) {
 
             const text =
                 document.createElement("p");
@@ -529,7 +531,7 @@ if (message.media_expires_at) {
             // textContent prevents messages from
             // being interpreted as executable HTML.
 
-            text.textContent = message.content;
+            appendLinkedText(text, message.content);
 
             bubble.appendChild(text);
         }
@@ -549,11 +551,15 @@ if (message.media_expires_at) {
             }
         );
 
-        if (mine) { const receipt = document.createElement('span'); receipt.className='receipt'; receipt.textContent=message.seen_at ? ' · ✓✓ Seen' : ' · ✓ Sent'; time.append(receipt); }
+        if(message.edited_at && !message.deleted_at) time.prepend('edited · ');
+        if (mine && !message.deleted_at) { const receipt = document.createElement('span'); receipt.className='receipt'+(message.seen_at?' seen':''); receipt.textContent=message.seen_at?' ✓✓':' ✓'; receipt.title=message.seen_at?'Seen':'Sent'; time.append(receipt); }
         bubble.appendChild(time);
-        const react = document.createElement('button'); react.type='button'; react.className='reaction-button'; react.textContent='☺ +'; react.title='React to message'; react.onclick=()=>openReactions(bubble,message.id); bubble.append(react);
-        const existing = reactions.filter(r=>r.message_id===message.id); if(existing.length){ const bar=document.createElement('div'); bar.className='reaction-bar'; for(const r of existing){const b=document.createElement('button');b.textContent=r.emoji;b.title=r.user_id===userId?'Remove your reaction':'React';b.onclick=()=>setReaction(message.id,r.emoji);bar.append(b);}bubble.append(bar); }
-
+        if(!message.deleted_at) {
+          const menu=document.createElement('button'); menu.type='button'; menu.className='message-menu'; menu.textContent='⌄'; menu.setAttribute('aria-label','Message actions'); menu.onclick=()=>showMessageMenu(menu,message,mine); bubble.append(menu);
+          const react=document.createElement('button'); react.type='button'; react.className='reaction-button'; react.textContent='☺'; react.setAttribute('aria-label','React'); react.onclick=()=>openReactions(bubble,message.id); bubble.append(react);
+          const existing=reactions.filter(r=>r.message_id===message.id);
+          if(existing.length){bubble.classList.add('has-reactions'); const bar=document.createElement('button'); bar.type='button'; bar.className='reaction-bar'; bar.textContent=[...new Set(existing.map(r=>r.emoji))].join(' ')+(existing.length>1?' '+existing.length:''); bar.title='View reactions'; bar.onclick=()=>showReactionDetails(bar,message.id); bubble.append(bar);}
+        }
         fragment.appendChild(bubble);
     }
 
@@ -842,7 +848,17 @@ const emojiList = Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme
 function fillEmoji(el,callback,items=emojiList){el.replaceChildren();for(const emoji of items){const b=document.createElement('button');b.type='button';b.textContent=emoji;b.onclick=()=>callback(emoji);el.append(b);}}
 fillEmoji($('emoji-panel'),emoji=>{const t=$('message-input');t.setRangeText(emoji,t.selectionStart,t.selectionEnd,'end');t.focus();});
 $('emoji-button').onclick=()=>{$('emoji-panel').hidden=!$('emoji-panel').hidden;};
-function openReactions(bubble,id){const old=bubble.querySelector('.reaction-picker');if(old){old.remove();return;}const panel=document.createElement('div');panel.className='reaction-picker';fillEmoji(panel,emoji=>{panel.remove();setReaction(id,emoji);},['❤️','👍','😂','😮','😢','🙏','💜','🐰']);bubble.append(panel);}
+let activePopup=null;
+function dismissPopup(){activePopup?.remove();activePopup=null;}
+function popupAt(anchor,cls){dismissPopup();const panel=document.createElement('div');panel.className='message-popup '+cls;document.body.append(panel);activePopup=panel;const r=anchor.getBoundingClientRect();panel.style.left=Math.max(8,Math.min(r.left,innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8,r.top-panel.offsetHeight-8)+'px';return panel;}
+function placePopup(panel,anchor){const r=anchor.getBoundingClientRect();panel.style.left=Math.max(8,Math.min(r.left,innerWidth-panel.offsetWidth-8))+'px';panel.style.top=Math.max(8,Math.min(innerHeight-panel.offsetHeight-8,r.top-panel.offsetHeight-8))+'px';}
+function openReactions(bubble,id){const panel=popupAt(bubble,'reaction-picker');fillEmoji(panel,emoji=>{dismissPopup();setReaction(id,emoji);},['❤️','👍','😂','😮','😢','🙏','💜','🐰']);const more=document.createElement('button');more.textContent='+';more.onclick=()=>{fillEmoji(panel,e=>{dismissPopup();setReaction(id,e);});panel.classList.add('expanded');placePopup(panel,bubble);};panel.append(more);placePopup(panel,bubble);}
+function showReactionDetails(anchor,id){const panel=popupAt(anchor,'action-list');for(const r of reactions.filter(x=>x.message_id===id)){const b=document.createElement('button');b.textContent=r.emoji+'  '+(r.user_id===currentUser.id?'You · remove':$('friend-name').textContent);b.disabled=r.user_id!==currentUser.id;b.onclick=()=>{dismissPopup();setReaction(id,r.emoji);};panel.append(b);}placePopup(panel,anchor);}
+function showMessageMenu(anchor,m,mine){const panel=popupAt(anchor,'action-list');const add=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=()=>{dismissPopup();fn();};panel.append(b);};add('React',()=>openReactions(anchor.closest('.message'),m.id));if(m.content)add('Copy text',()=>navigator.clipboard.writeText(m.content).catch(e=>$('chat-error').textContent=e.message));if(mine){if(m.content)add('Edit message',()=>editMessage(m));add('Delete for everyone',()=>deleteMessage(m));}placePopup(panel,anchor);}
+async function editMessage(m){const dialog=$('edit-dialog');$('edit-text').value=m.content;dialog.showModal();const form=$('edit-form');form.onsubmit=async e=>{e.preventDefault();const value=$('edit-text').value.trim();if(!value)return;const {error}=await db.rpc('wabbie_edit_message',{target:m.id,new_content:value});if(error){$('edit-error').textContent=error.message;return;}dialog.close();await loadMessages();};$('edit-error').textContent='';}
+async function deleteMessage(m){if(!confirm('Delete this message for both Wabbies?'))return;const {error}=await db.rpc('wabbie_delete_message',{target:m.id});if(error){$('chat-error').textContent=error.message;return;}if(m.media_path){const result=await db.storage.from('wabbie-media').remove([m.media_path]);if(result.error)$('chat-error').textContent='Message deleted; attachment will be removed by scheduled cleanup.';}await loadMessages();}
+function appendLinkedText(el,value){const regex=/(https?:\/\/[^\s<>]+|www\.[^\s<>]+)/gi;let last=0;for(const match of value.matchAll(regex)){el.append(document.createTextNode(value.slice(last,match.index)));const raw=match[0];const clean=raw.replace(/[.,!?;:)\]]+$/,'');try{const url=new URL(clean.startsWith('www.')?'https://'+clean:clean);if(!['http:','https:'].includes(url.protocol))throw Error();const a=document.createElement('a');a.href=url.href;a.textContent=clean;a.target='_blank';a.rel='noopener noreferrer';el.append(a,document.createTextNode(raw.slice(clean.length)));}catch{el.append(document.createTextNode(raw));}last=match.index+raw.length;}el.append(document.createTextNode(value.slice(last)));}
+document.addEventListener('click',e=>{if(activePopup&&!activePopup.contains(e.target)&&!e.target.closest('.message-menu,.reaction-button,.reaction-bar'))dismissPopup();});document.addEventListener('keydown',e=>{if(e.key==='Escape')dismissPopup();});window.addEventListener('resize',dismissPopup);
 async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
 async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
 async function refreshActivity(){if(!currentUser||document.hidden)return;await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');el.textContent=m.last_active?'Last active '+new Date(m.last_active).toLocaleString():'Last active unknown';}}
