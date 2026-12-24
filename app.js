@@ -96,7 +96,7 @@ async function openChat(user) {
 
     const { data: members, error } = await db
         .from("members")
-        .select("id, display_name");
+        .select("id, display_name, avatar_path");
 
     if (error) throw error;
 
@@ -123,6 +123,7 @@ async function openChat(user) {
     );
 
     currentUser = user;
+    await loadProfilePhotos();
 
     $("my-name").textContent = me.display_name;
 
@@ -416,6 +417,83 @@ async function renderMessages() {
                     "Open original file ↗";
 
                 bubble.appendChild(link);
+                
+const downloadButton =
+    document.createElement("button");
+
+downloadButton.type = "button";
+downloadButton.className = "download-button";
+
+downloadButton.textContent =
+    message.media_type === "image"
+        ? "↓ Download image"
+        : "↓ Download video";
+
+downloadButton.onclick = async () => {
+    downloadButton.disabled = true;
+    downloadButton.textContent = "Downloading...";
+
+    try {
+        if (
+            message.media_expires_at &&
+            Date.now() >=
+                new Date(message.media_expires_at).getTime()
+        ) {
+            throw new Error("This media has expired.");
+        }
+
+        const { data, error } = await db.storage
+            .from("wabbie-media")
+            .download(message.media_path);
+
+        if (error) throw error;
+
+        const blobUrl = URL.createObjectURL(data);
+
+        const anchor = document.createElement("a");
+
+        anchor.href = blobUrl;
+
+        anchor.download =
+            "TinyWabbies-" +
+            message.media_path.split("/").pop();
+
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+
+        setTimeout(() => {
+            URL.revokeObjectURL(blobUrl);
+        }, 10000);
+
+    } catch (error) {
+        alert(error.message);
+    } finally {
+        downloadButton.disabled = false;
+
+        downloadButton.textContent =
+            message.media_type === "image"
+                ? "↓ Download image"
+                : "↓ Download video";
+    }
+};
+
+bubble.appendChild(downloadButton);
+
+if (message.media_expires_at) {
+    const expiry = document.createElement("p");
+
+    expiry.className = "media-expiry";
+
+    expiry.textContent =
+        "Available until " +
+        new Date(
+            message.media_expires_at
+        ).toLocaleString();
+
+    bubble.appendChild(expiry);
+}
+
 
             } else {
 
@@ -852,5 +930,101 @@ async function initialise() {
             error.message;
     }
 }
+
+
+async function loadProfilePhotos() {
+    if (!currentUser) return;
+
+    const { data: members, error } = await db
+        .from("members")
+        .select("id, avatar_path");
+
+    if (error) return;
+
+    for (const member of members) {
+        const element = member.id === currentUser.id
+            ? $("my-avatar")
+            : $("friend-avatar");
+
+        if (!element) continue;
+
+        element.src = "logo.webp";
+
+        if (!member.avatar_path) continue;
+
+        const { data } = await db.storage
+            .from("wabbie-avatars")
+            .createSignedUrl(member.avatar_path, 3600);
+
+        if (data) {
+            element.src = data.signedUrl;
+        }
+    }
+}
+
+$("avatar-input").addEventListener(
+    "change",
+    async event => {
+        const file = event.target.files[0];
+
+        if (!file || !currentUser) return;
+
+        const userId = currentUser.id;
+
+        const allowed = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        if (!allowed.includes(file.type)) {
+            alert("Please select a JPG, PNG or WebP image.");
+            event.target.value = "";
+            return;
+        }
+
+        if (file.size > 2 * 1024 * 1024) {
+            alert("Profile photos must be under 2 MB.");
+            event.target.value = "";
+            return;
+        }
+
+        const path = `${userId}/avatar`;
+
+        try {
+            const { error: uploadError } =
+                await db.storage
+                    .from("wabbie-avatars")
+                    .upload(path, file, {
+                        upsert: true,
+                        contentType: file.type,
+                        cacheControl: "60"
+                    });
+
+            if (uploadError) throw uploadError;
+
+            const { error } = await db
+                .from("members")
+                .update({ avatar_path: path })
+                .eq("id", userId);
+
+            if (error) throw error;
+
+            await loadProfilePhotos();
+
+        } catch (error) {
+            alert(error.message);
+        } finally {
+            event.target.value = "";
+        }
+    }
+);
+
+setInterval(() => {
+    if (currentUser && !document.hidden) {
+        loadProfilePhotos();
+    }
+}, 60000);
+
 
 initialise();
