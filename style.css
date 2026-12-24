@@ -536,3 +536,293 @@ video.message-media {
         transition: none !important;
     }
 }
+
+
+
+/* ===================================
+   TINY WABBIES 2.0
+   PURPLE LIQUID GLASS
+   =================================== */
+
+:root {
+    --background: #180c30;
+    --panel: rgba(255,255,255,.07);
+    --primary: #a987ff;
+    --primary-dark: #8155d9;
+    --text: #f9f4ff;
+    --muted: #c3b1df;
+    --border: rgba(220,200,255,.22);
+    --sent: rgba(143,99,225,.55);
+    --received: rgba(255,255,255,.09);
+}
+
+body {
+    color-scheme: dark;
+    background:
+        radial-gradient(
+            ellipse at 10% 15%,
+            #7032a9 0%, transparent 45%
+        ),
+        radial-gradient(
+            ellipse at 90% 80%,
+            #4f32a3 0%, transparent 50%
+        ),
+        radial-gradient(
+            ellipse at 80% 10%,
+            #36206c 0%, transparent 40%
+        ),
+        #180c30;
+    background-attachment: fixed;
+}
+
+.login-screen {
+    background: transparent;
+}
+
+.login-card,
+.chat-screen,
+.chat-header,
+.sidebar,
+.message-form,
+.conversation,
+.attachment-preview {
+    background: linear-gradient(
+        135deg,
+        rgba(255,255,255,.13),
+        rgba(255,255,255,.035)
+    );
+
+    backdrop-filter: blur(28px) saturate(160%);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+
+    border: 1px solid var(--border);
+
+    box-shadow:
+        inset 0 1px 1px rgba(255,255,255,.2),
+        0 10px 40px rgba(10,0,30,.2);
+}
+
+.login-card {
+    border-radius: 35px;
+    position: relative;
+    overflow: hidden;
+}
+
+.login-card h1 {
+    color: #eee2ff;
+    text-shadow: 0 0 25px #a77dff80;
+}
+
+.official-logo {
+    display: block;
+    width: 105px;
+    height: 105px;
+    object-fit: cover;
+    margin: 0 auto 20px;
+    border-radius: 30px;
+    box-shadow:
+        0 8px 35px #bd7cf650,
+        0 0 0 1px #ffffff50;
+}
+
+.brand-logo {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    object-fit: cover;
+}
+
+.login-card input,
+#message-input {
+    background: rgba(255,255,255,.07);
+    color: #fff;
+    border: 1px solid var(--border);
+    box-shadow: inset 0 2px 8px #00000018;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: #bba7d5;
+}
+
+#login-button,
+.send-button {
+    background: linear-gradient(
+        155deg,
+        #c1a4ff,
+        #9264e8 45%,
+        #6540ae
+    );
+
+    border: 1px solid #e0caff80;
+
+    box-shadow:
+        inset 0 2px 3px #ffffff55,
+        0 5px 20px #8d5de650;
+}
+
+#login-button:hover,
+.send-button:hover {
+    background: linear-gradient(
+        155deg,
+        #d0baff,
+        #a37bf0,
+        #7950c7
+    );
+}
+
+.chat-screen {
+    width: calc(100% - 32px);
+    height: calc(100dvh - 32px);
+    margin: 16px auto;
+    border-radius: 28px;
+    overflow: hidden;
+}
+
+.sidebar {
+    border-width: 0 1px 0 0;
+}
+
+.brand h2 {
+    color: #eadbff;
+}
+
+.conversation {
+    border-radius: 20px;
+}
+
+.chat-header {
+    margin: 12px;
+    border-radius: 22px;
+}
+
+.messages {
+    background: transparent;
+}
+
+.message {
+    border: 1px solid rgba(255,255,255,.17);
+    backdrop-filter: blur(16px);
+
+    box-shadow:
+        inset 0 1px 1px #ffffff22,
+        0 5px 15px #10002018;
+}
+
+.message.sent {
+    background: linear-gradient(
+        140deg,
+        #a27ae57d,
+        #6843b78c
+    );
+}
+
+.message.received {
+    background: linear-gradient(
+        140deg,
+        #ffffff1c,
+        #ffffff09
+    );
+}
+
+.message-time {
+    color: #d1bfe9;
+}
+
+.date-divider {
+    background: #ffffff12;
+    border: 1px solid var(--border);
+    color: #dfd0f6;
+}
+
+.message-form {
+    margin: 10px 12px;
+    border-radius: 25px;
+}
+
+.attach-button,
+.avatar {
+    background: #ffffff16;
+    border: 1px solid var(--border);
+    color: #e7d7ff;
+}
+
+.profile-photo {
+    width: 46px;
+    height: 46px;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 2px solid #c7a7ff80;
+    box-shadow: 0 0 18px #a97aff30;
+}
+
+.sidebar-bottom .profile-photo {
+    width: 65px;
+    height: 65px;
+    display: block;
+    margin-bottom: 12px;
+}
+
+.profile-button,
+.download-button {
+    padding: 8px 12px;
+    background: #ffffff12;
+    border: 1px solid var(--border);
+    color: #eee2ff;
+    border-radius: 12px;
+    font-size: 12px;
+}
+
+.profile-button:hover,
+.download-button:hover {
+    background: #ffffff25;
+}
+
+.media-expiry {
+    font-size: 10px;
+    color: #d0bce9;
+    margin: 7px 0;
+}
+
+.expired-media {
+    padding: 14px;
+    border: 1px dashed #c8b0f050;
+    border-radius: 12px;
+    color: #c8b5e2;
+    font-size: 12px;
+}
+
+.error {
+    color: #ffb4cf;
+}
+
+#logout-button {
+    color: #e6d5ff;
+    border-color: var(--border);
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #a78bd65c;
+    border-radius: 20px;
+}
+
+@media (max-width: 700px) {
+    .chat-screen {
+        width: 100%;
+        height: 100dvh;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    .chat-header {
+        margin: 7px;
+    }
+
+    .message-form {
+        margin: 7px;
+    }
+}
