@@ -12,6 +12,8 @@
     <title>Tiny Wabbies</title>
 
     <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/webp" href="logo.webp">
+<link rel="apple-touch-icon" href="logo.webp">
 </head>
 
 <body>
@@ -22,7 +24,9 @@
 
         <div class="login-card">
 
-            <div class="big-rabbit">🐰</div>
+            <img class="official-logo"
+     src="logo.webp"
+     alt="Tiny Wabbies">
 
             <h1>Tiny Wabbies</h1>
 
@@ -79,7 +83,9 @@
 
             <div class="brand">
 
-                <span class="brand-rabbit">🐰</span>
+                <img class="brand-logo"
+     src="logo.webp"
+     alt="Tiny Wabbies">
 
                 <div>
                     <h2>Tiny Wabbies</h2>
@@ -108,6 +114,22 @@
 
             <div class="sidebar-bottom">
 
+                <img id="my-avatar"
+     class="profile-photo"
+     src="logo.webp"
+     alt="Your profile photo">
+
+<button class="profile-button"
+        type="button"
+        onclick="document.getElementById('avatar-input').click()">
+    Change profile photo
+</button>
+
+<input id="avatar-input"
+       type="file"
+       accept="image/jpeg,image/png,image/webp"
+       hidden>
+
                 <p>Signed in as</p>
 
                 <strong id="my-name"></strong>
@@ -125,8 +147,17 @@
 
             <header class="chat-header">
 
-                <div class="avatar">🐇</div>
+                <img id="friend-avatar"
+     class="profile-photo"
+     src="logo.webp"
+     alt="Friend's profile photo">
 
+                <button class="profile-button"
+        type="button"
+        onclick="document.getElementById('avatar-input').click()">
+    My profile
+</button>
+                
                 <div class="header-info">
 
                     <h2 id="chat-name">
