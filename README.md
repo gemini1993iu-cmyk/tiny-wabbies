@@ -199,3 +199,6 @@ Guard header profile observer against same-value DOM writes; guard Island reset 
 
 ## V22.7 realtime typing
 Replace 3-second polling and 4.5-second database typing lease with Supabase broadcast on pair-specific channel, immediate first key/input, 100ms coalescing with trailing update, 3-second inactivity stop and receiver expiry, submit/blur/visibility stop. Personal status polling retained separately. Both clients must update; no SQL changes. Syntax checked, two-client latency and broadcast configuration not verified.
+
+## V22.7 typing synchronization
+Realtime broadcast starts on first keystroke; 1500ms idle deadline renewed by keyboard/input events; 60ms pulse coalescing; explicit stop on timeout, blur, submit and page hide. Reject stale sequence events using page epoch; cancel trailing pulses on stop. Receiver expiry capped at 1500ms. Network latency still applies. Syntax checked, two-device testing outstanding. No SQL changes.
