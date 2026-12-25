@@ -308,7 +308,7 @@ async function tw123GetMediaURL(path) {
 
 let tw263Frame=0,tw263Following=false,tw263Owner=null;
 function tw263Cancel(){cancelAnimationFrame(tw263Frame);tw263Frame=0;tw263Following=false}
-function tw263Bottom(smooth=true){const el=$("messages");tw263Cancel();if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=el.scrollHeight;return}const start=el.scrollTop,t0=performance.now(),uid=currentUser?.id;tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const t=Math.min(1,(now-t0)/230),end=Math.max(0,el.scrollHeight-el.clientHeight);el.scrollTop=start+(end-start)*(1-Math.pow(1-t,3));if(t<1)tw263Frame=requestAnimationFrame(tick);else tw263Cancel()}tw263Frame=requestAnimationFrame(tick)}
+function tw263Bottom(smooth=true){const el=$("messages");tw263Cancel();if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=el.scrollHeight;return}const start=el.scrollTop,t0=performance.now(),uid=currentUser?.id;tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const t=Math.min(1,(now-t0)/320),end=Math.max(0,el.scrollHeight-el.clientHeight);el.scrollTop=start+(end-start)*(1-Math.pow(1-t,3));if(t<1)tw263Frame=requestAnimationFrame(tick);else tw263Cancel()}tw263Frame=requestAnimationFrame(tick)}
 window.tw263Bottom=tw263Bottom;for(const event of ["wheel","touchstart","pointerdown","keydown"])$("messages").addEventListener(event,tw263Cancel,{passive:true});
 async function renderMessages() {
 
@@ -320,7 +320,7 @@ async function renderMessages() {
 
     const container = $("messages");
 
-    let nearBottom =
+    let nearBottom = tw263Following ||
         container.scrollHeight -
         container.scrollTop -
         container.clientHeight < 180;
@@ -616,13 +616,14 @@ if (message.media_expires_at) {
     const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
     const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
     const reuse=new Map();for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=(n.matches('article')?[n]:Array.from(n.querySelectorAll('[data-message-id]'))).map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
+    nearBottom=tw263Following||container.scrollHeight-container.scrollTop-container.clientHeight<180;previousScroll=container.scrollTop;viewportTop=container.getBoundingClientRect().top;anchor=nearBottom?null:[...container.querySelectorAll('[data-message-id]')].find(n=>n.getBoundingClientRect().bottom>viewportTop);anchorId=anchor?.dataset.messageId;anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
     const desired=[...fragment.children].map(n=>reuse.get(n)||n);window.twMergeCallEvents?.(desired,container);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
 
     renderSignature = signature;
     const first=tw263Owner!==userId||!existingIds.length;tw263Owner=userId;
     const appended=newIds.length>0&&!existingIds.includes(newIds[newIds.length-1]);
     if (first || nearBottom) {
-        if(first)tw263Bottom(false);else if(!tw263Following&&appended)tw263Bottom(true);
+        if(first)tw263Bottom(false);else if(!tw263Following&&container.scrollHeight-container.clientHeight-container.scrollTop>2)tw263Bottom(true);
     } else {
         const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); {if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
     }
