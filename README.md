@@ -172,3 +172,6 @@ This is a reconstructed handover, not a verified exhaustive commit audit. Consul
 3. Validate syntax, test public and authenticated flows when possible, test mobile and desktop.
 4. Update asset versions and service-worker cache; commit directly.
 5. Update this README with changes, migration requirements, tests actually run and remaining issues. Report limitations to the user.
+
+## V21.9 gesture correction
+Whole compact Island is a touch drag surface, including artwork, title and buttons. Capture after 10px movement; ordinary taps retain their actions. Track both axes, suppress post-drag clicks, use independent translate property and Web Animations for snapback/exit. Dismiss on release beyond 100px vertical or max(100px,30% width) horizontal. Mobile X remains hidden. JS syntax checked; real touch testing outstanding. No SQL changes.
