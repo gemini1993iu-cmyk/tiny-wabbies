@@ -184,3 +184,6 @@ Prefetch 60 older messages when within three viewports (minimum 1600px) of top; 
 
 ## V22.2 attachment composer
 Research: https://faq.whatsapp.com/453914586839706/ and https://faq.whatsapp.com/657157755756612/ plus photo preview manual https://manuals.coolblue.nl/97/emporia-senior-tablet-101-inches-32-gb-wifi-4g-black.pdf (see WhatsApp help for official behavior). Automatic immersive attachment review with selected media stage, thumbnail strip, add/remove, photo editor, shared caption and direct send. Voice notes and immediate stickers/GIFs bypass review. Removed global attachment pending bar and redundant sending banner; retained durable IndexedDB queue and inline status. Existing file limits and caption-on-first-item semantics unchanged. Syntax checked; live browser/authenticated testing outstanding. No SQL changes.
+
+## V22.3 attachment icon identity
+Custom individual bunny SVG paths for attachment review back, remove, edit, add, send, media types and attachment studio actions. Marked bunny126 to prevent generic icon wrapping. Preserve purpose-designed bunny icon identity in future releases. Native browser media controls remain native. Syntax checked; live visual testing outstanding.
