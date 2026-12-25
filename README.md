@@ -196,3 +196,6 @@ Dedicated non-dialog screen; independent close lifecycle; no shared dialog repla
 
 ## V22.6 freeze audit
 Guard header profile observer against same-value DOM writes; guard Island reset observer against self-triggered class mutations; remove obsolete hidden attachment-name image decoding wrapper; use lightweight icons in fallback tray. Research: https://issues.chromium.org/issues/417674990 and https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver/observe. Syntax checked, live authenticated regression not verified. No SQL changes.
+
+## V22.7 realtime typing
+Replace 3-second polling and 4.5-second database typing lease with Supabase broadcast on pair-specific channel, immediate first key/input, 100ms coalescing with trailing update, 3-second inactivity stop and receiver expiry, submit/blur/visibility stop. Personal status polling retained separately. Both clients must update; no SQL changes. Syntax checked, two-client latency and broadcast configuration not verified.
