@@ -208,3 +208,6 @@ Retain existing emoji catalogue and local sticker library; GIF and sticker selec
 
 ## V22.9 performance, accessibility and reliability
 Music card renderer respects custom transport icons and avoids unchanged time text writes; detached card listeners self-remove on next event. Bunny trail updates capped near 30fps, scans every 500ms, skips hidden tabs and unchanged paused frames, respects motion off. Network banner clears on logout, improves connected-state matching and status semantics. Keyboard focus, reduced motion, forced-colors and coarse-pointer composer target CSS. Service worker cache-write failure no longer discards successful network response. Syntax checked; no measured benchmark, accessibility audit or authenticated regression test. No SQL changes.
+
+## V23.0 music recognition
+Shared filename parser removes promotional suffixes and decorative symbols, extracts featured credits, preserves language and live versions. Catalogue matching compares normalized base titles and primary artist credits, duration tolerance 12s, ranks duration, retries lyric query when duration fails. Old artwork cache revalidated. Parser examples and syntax tested; live provider results not verified. No SQL changes.
