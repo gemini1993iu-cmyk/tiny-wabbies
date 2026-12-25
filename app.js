@@ -110,7 +110,7 @@ async function openChat(user) {
     );
 
     if (!me) {
-    await db.auth.signOut();
+    await db.auth.signOut({ scope: 'local' });
 
     $("login-screen").hidden = false;
     $("chat-screen").hidden = true;
@@ -720,7 +720,7 @@ async function logout() {
         return;
     }
 
-    const { error } = await db.auth.signOut();
+    const { error } = await db.auth.signOut({ scope: 'local' });
 
     if (error) {
 
