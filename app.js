@@ -297,15 +297,14 @@ async function tw123GetMediaURL(path) {
 // DISPLAY MESSAGES
 // ========================================
 
-let tw263Frame=0,tw263Following=false,tw263Owner=null;
+let tw263Frame=0,tw263Following=false,tw263Owner=null,tw269Until=0;
 function tw263Cancel(){cancelAnimationFrame(tw263Frame);tw263Frame=0;tw263Following=false}
 function tw263Bottom(smooth=true){const el=$("messages");tw263Cancel();if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=el.scrollHeight;return}const start=el.scrollTop,t0=performance.now(),uid=currentUser?.id;tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const t=Math.min(1,(now-t0)/320),end=Math.max(0,el.scrollHeight-el.clientHeight);el.scrollTop=start+(end-start)*(1-Math.pow(1-t,3));if(t<1)tw263Frame=requestAnimationFrame(tick);else tw263Cancel()}tw263Frame=requestAnimationFrame(tick)}
-window.tw263Bottom=tw263Bottom;for(const event of ["wheel","touchstart","pointerdown","keydown"])$("messages").addEventListener(event,tw263Cancel,{passive:true});
+window.tw263Bottom=tw263Bottom;for(const event of ["wheel","touchstart","pointerdown","keydown"])$("messages").addEventListener(event,()=>{tw269Until=0;tw263Cancel()},{passive:true});
+const tw269List=$("messages");function tw269Settle(){if(currentUser&&performance.now()<tw269Until){tw269List.scrollTop=tw269List.scrollHeight;requestAnimationFrame(()=>{if(performance.now()<tw269Until)tw269List.scrollTop=tw269List.scrollHeight})}}new ResizeObserver(tw269Settle).observe(tw269List);new MutationObserver(tw269Settle).observe(tw269List,{childList:true,subtree:true});tw269List.addEventListener("load",tw269Settle,true);
 async function renderMessages() {
 
     if (!currentUser) return;
-
-    const version = ++renderVersion;
 
     const userId = currentUser.id;
 
@@ -336,6 +335,7 @@ async function renderMessages() {
 
     const signature = JSON.stringify([messages, reactions, [...w6Stars], messages.map(m => !!m.media_expires_at && Date.now() >= Date.parse(m.media_expires_at))]);
     if (signature === renderSignature && !$("messages").querySelector(".motion-skeleton")) return;
+    const version=++renderVersion;
     const fragment = document.createDocumentFragment();
     if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='No messages yet. Send a message to begin.'; fragment.append(empty); }
 
@@ -614,7 +614,7 @@ if (message.media_expires_at) {
     const first=tw263Owner!==userId||!existingIds.length;tw263Owner=userId;
     const appended=newIds.length>0&&!existingIds.includes(newIds[newIds.length-1]);
     if (first || nearBottom) {
-        if(first)tw263Bottom(false);else if(!tw263Following&&container.scrollHeight-container.clientHeight-container.scrollTop>2)tw263Bottom(true);
+        if(first){tw269Until=performance.now()+2500;tw263Bottom(false);tw269Settle();for(const delay of [100,300,700,1500,2300])setTimeout(tw269Settle,delay);}else if(performance.now()<tw269Until)tw269Settle();else if(!tw263Following&&container.scrollHeight-container.clientHeight-container.scrollTop>2)tw263Bottom(true);
     } else {
         const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); {if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
     }
@@ -694,7 +694,7 @@ async function closeChat() {
         channel = null;
     }
 
-    tw263Cancel();tw263Owner=null;messageMap.clear();
+    tw263Cancel();tw269Until=0;tw263Owner=null;messageMap.clear();
     reactions=[]; friendId=null; renderSignature="";
     mediaCache.clear();
 
