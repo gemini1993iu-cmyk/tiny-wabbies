@@ -190,3 +190,6 @@ Custom individual bunny SVG paths for attachment review back, remove, edit, add,
 
 ## V22.4 attachment responsiveness
 Use nonmodal review to avoid native dialog inert/focus lock, defer automatic review one frame, avoid duplicate tray decoding, release thumbnail URLs on each review. Bunny icons and no pending bar retained. Syntax checked; authenticated browser reproduction unavailable, root cause not confirmed.
+
+## V22.5 attachment review rebuild
+Dedicated non-dialog screen; independent close lifecycle; no shared dialog replacement or Island reparenting during review; controls render before media; sequential 96px image thumbnails with epoch cancellation; video/audio preload none; photo editor retains separate dialog. Bunny icons and inline sending retained. Syntax checked only; device freeze not reproduced. No SQL changes.
