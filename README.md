@@ -181,3 +181,6 @@ Replaced V21.9 pointer-capture and child-only animation with native touch identi
 
 ## V22.1 history scrolling
 Prefetch 60 older messages when within three viewports (minimum 1600px) of top; session-scoped request guard and end detection; remove duplicate height-based scroll correction; capture anchor immediately before DOM commit; skip rebuilding unchanged non-album messages. Floating date uses local calendar days: Today, Yesterday, weekdays for 2–7 days, full date thereafter. JS syntax checked, authenticated scroll testing outstanding. No SQL changes.
+
+## V22.2 attachment composer
+Research: https://faq.whatsapp.com/453914586839706/ and https://faq.whatsapp.com/657157755756612/ plus photo preview manual https://manuals.coolblue.nl/97/emporia-senior-tablet-101-inches-32-gb-wifi-4g-black.pdf (see WhatsApp help for official behavior). Automatic immersive attachment review with selected media stage, thumbnail strip, add/remove, photo editor, shared caption and direct send. Voice notes and immediate stickers/GIFs bypass review. Removed global attachment pending bar and redundant sending banner; retained durable IndexedDB queue and inline status. Existing file limits and caption-on-first-item semantics unchanged. Syntax checked; live browser/authenticated testing outstanding. No SQL changes.
