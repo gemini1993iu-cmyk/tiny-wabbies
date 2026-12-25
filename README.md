@@ -217,3 +217,6 @@ Shared resolver searches iTunes with alternate terms and US catalogue, then Musi
 
 ## V23.2 voice call reliability
 Default public Google STUN servers (no TURN credentials included); prefer Opus, mono 48kHz ideal, echo cancellation/noise suppression/AGC. Surface pre-session errors and missing call schema, guard missing identity DOM, initialize owner before outgoing call, poll 750ms, gather up to 12s, accepted connection timeout. Existing voice-calls.sql must be installed. TURN required for restrictive NAT/firewalls; no provisioned relay or live two-device test. Syntax checked.
+
+## V23.3 call negotiation
+ICE candidate pool, longer gathering, reject empty candidate SDP, observe ICE and peer state, visible failure diagnostics and timeout. STUN-only default remains; TURN service not provisioned. No authenticated two-device test; syntax checked. No SQL changes.
