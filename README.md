@@ -211,3 +211,6 @@ Music card renderer respects custom transport icons and avoids unchanged time te
 
 ## V23.0 music recognition
 Shared filename parser removes promotional suffixes and decorative symbols, extracts featured credits, preserves language and live versions. Catalogue matching compares normalized base titles and primary artist credits, duration tolerance 12s, ranks duration, retries lyric query when duration fails. Old artwork cache revalidated. Parser examples and syntax tested; live provider results not verified. No SQL changes.
+
+## V23.1 artwork retrieval
+Shared resolver searches iTunes with alternate terms and US catalogue, then MusicBrainz and verified Cover Art Archive image fallback. Artwork-only matches with known artist/title no longer reject video duration differences; lyric duration rules unchanged. Chat embedded artwork resized to 500px JPEG data URL and published for Island and full player. Syntax checked; live CORS/provider availability and exact track retrieval unverified. No SQL changes.
