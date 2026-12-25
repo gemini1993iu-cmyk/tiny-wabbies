@@ -541,7 +541,7 @@ if (message.media_expires_at) {
 
         time.dateTime = message.created_at;
 
-        time.textContent = date.toLocaleTimeString(
+        time.textContent = new Date(message.created_at).toLocaleTimeString(
             [],
             {
                 hour: "2-digit",
