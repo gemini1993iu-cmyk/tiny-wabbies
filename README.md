@@ -202,3 +202,6 @@ Replace 3-second polling and 4.5-second database typing lease with Supabase broa
 
 ## V22.7 typing synchronization
 Realtime broadcast starts on first keystroke; 1500ms idle deadline renewed by keyboard/input events; 60ms pulse coalescing; explicit stop on timeout, blur, submit and page hide. Reject stale sequence events using page epoch; cancel trailing pulses on stop. Receiver expiry capped at 1500ms. Network latency still applies. Syntax checked, two-device testing outstanding. No SQL changes.
+
+## V22.8 expression picker
+Retain existing emoji catalogue and local sticker library; GIF and sticker selection sends directly through durable message form, without attachment preview; protect existing draft, reject stale GIF results, 250ms search debounce, remember active tab in session, GIPHY attribution. Existing edge function required. Syntax checked only; live sending and catalogue not verified. No SQL changes.
