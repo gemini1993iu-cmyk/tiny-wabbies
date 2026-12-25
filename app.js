@@ -363,6 +363,7 @@ async function tw271RenderOnce() {
 
         bubble.className =
             `message ${mine ? "sent" : "received"}`;
+        const avatar=document.createElement("img");avatar.className="tw-message-avatar";avatar.alt="";avatar.src=$(mine?"my-avatar":"friend-avatar")?.src||"logo.webp";bubble.append(avatar);
 
         if (message.reply_to && !message.deleted_at) { const quote=w6Button(w6Summary(messageMap.get(message.reply_to)),()=>w6Jump(message.reply_to)); quote.className="w6-quote"; bubble.append(quote); }
         if (message.deleted_at) {
