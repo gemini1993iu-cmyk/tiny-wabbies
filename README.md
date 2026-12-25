@@ -220,3 +220,6 @@ Default public Google STUN servers (no TURN credentials included); prefer Opus, 
 
 ## V23.3 call negotiation
 ICE candidate pool, longer gathering, reject empty candidate SDP, observe ICE and peer state, visible failure diagnostics and timeout. STUN-only default remains; TURN service not provisioned. No authenticated two-device test; syntax checked. No SQL changes.
+
+## V23.4 Cloudflare TURN
+Deploy supabase/functions/wabbie-turn/index.ts as wabbie-turn in existing Supabase project. Secrets TURN_KEY_ID and TURN_KEY_API_TOKEN. Function validates authenticated member and issues 24h credentials; both peers fetch before constructing RTCPeerConnection. Direct routes preferred, relay available. No SQL changes. JS syntax checked; backend deployment and live calls not verified.
