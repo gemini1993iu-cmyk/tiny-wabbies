@@ -615,7 +615,7 @@ if (message.media_expires_at) {
     const desired=[...fragment.children].map(n=>reuse.get(n)||n);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
 
     renderSignature = signature;
-    if (nearBottom) {
+    if (nearBottom || !existingIds.length) {
         container.scrollTop = container.scrollHeight;
     } else {
         const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); {if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
