@@ -187,3 +187,6 @@ Research: https://faq.whatsapp.com/453914586839706/ and https://faq.whatsapp.com
 
 ## V22.3 attachment icon identity
 Custom individual bunny SVG paths for attachment review back, remove, edit, add, send, media types and attachment studio actions. Marked bunny126 to prevent generic icon wrapping. Preserve purpose-designed bunny icon identity in future releases. Native browser media controls remain native. Syntax checked; live visual testing outstanding.
+
+## V22.4 attachment responsiveness
+Use nonmodal review to avoid native dialog inert/focus lock, defer automatic review one frame, avoid duplicate tray decoding, release thumbnail URLs on each review. Bunny icons and no pending bar retained. Syntax checked; authenticated browser reproduction unavailable, root cause not confirmed.
