@@ -214,3 +214,6 @@ Shared filename parser removes promotional suffixes and decorative symbols, extr
 
 ## V23.1 artwork retrieval
 Shared resolver searches iTunes with alternate terms and US catalogue, then MusicBrainz and verified Cover Art Archive image fallback. Artwork-only matches with known artist/title no longer reject video duration differences; lyric duration rules unchanged. Chat embedded artwork resized to 500px JPEG data URL and published for Island and full player. Syntax checked; live CORS/provider availability and exact track retrieval unverified. No SQL changes.
+
+## V23.2 voice call reliability
+Default public Google STUN servers (no TURN credentials included); prefer Opus, mono 48kHz ideal, echo cancellation/noise suppression/AGC. Surface pre-session errors and missing call schema, guard missing identity DOM, initialize owner before outgoing call, poll 750ms, gather up to 12s, accepted connection timeout. Existing voice-calls.sql must be installed. TURN required for restrictive NAT/firewalls; no provisioned relay or live two-device test. Syntax checked.
