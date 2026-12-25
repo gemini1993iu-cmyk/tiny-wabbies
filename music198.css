@@ -27,3 +27,6 @@
 
 /* V21.8 desktop-only close, touch drag */
 @media(max-width:767px),(hover:none),(pointer:coarse){.li171 .tw217-stop{display:none!important}.li171 .li171-mini{touch-action:none;user-select:none;-webkit-user-select:none}}@media(prefers-reduced-motion:reduce){.li171 .li171-mini{transition:none!important}}
+
+/* V21.9 whole-island drag surface */
+@media(any-pointer:coarse){.li171:not(.li193-full),.li171:not(.li193-full) .li171-mini,.li171:not(.li193-full) .li171-mini *{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.li171:not(.li193-full){overflow:visible}.li171 .li171-mini.tw219-dragging{transition:none!important;will-change:translate,opacity}.li171 .li171-mini.tw219-dragging *{pointer-events:none}}
