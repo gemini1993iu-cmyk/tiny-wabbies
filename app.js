@@ -174,16 +174,7 @@ async function tw118Load() {
 
     const version = sessionVersion;
 
-    const { data, error } = await db
-        .from("messages")
-        .select("*")
-        .order("created_at", {
-            ascending: false
-        })
-        .order("id", {
-            ascending: false
-        })
-        .limit(40);
+    const [result]=await Promise.all([db.from("messages").select("*").order("created_at",{ascending:false}).order("id",{ascending:false}).limit(40),Promise.resolve().then(()=>window.twWrInitial?.()).catch(e=>console.warn("Shared AI history",e))]);const {data,error}=result;
 
     if (version !== sessionVersion) return;
 
@@ -641,7 +632,7 @@ function showFiles(){ $('attachment-preview').hidden=!selectedFiles.length; cons
 $('file-input').onchange=e=>{ for(const f of e.target.files){if(f.size>MAX_FILE_SIZE || !Object.values(types).join(',').split(',').includes(f.type)){ $('chat-error').textContent='Unsupported file or larger than 20 MB: '+f.name; continue;} if(selectedFiles.length<10)selectedFiles.push(f); } e.target.value=''; showFiles(); };
 function clearAttachment(){selectedFiles=[]; $('file-input').value=''; showFiles();}
 $('remove-attachment').onclick=clearAttachment;
-$('message-form').onsubmit=async e=>{e.preventDefault();if(!currentUser||sending)return; let content=$('message-input').value.trim(); if(!content&&!selectedFiles.length)return; sending=true; $('iris-network').textContent='Sending…'; $('iris-network').hidden=false; const uid=currentUser.id; $('chat-error').textContent=''; for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=true;
+$('message-form').onsubmit=async e=>{e.preventDefault();if(!currentUser||sending)return; let content=$('message-input').value.trim(); if(!content&&!selectedFiles.length)return; sending=true; const uid=currentUser.id; $('chat-error').textContent=''; for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=true;
 try{ const totalFiles=selectedFiles.length;let doneFiles=0;window.twUploadProgress?.(0,totalFiles); const albumId=selectedFiles.length>1&&selectedFiles.every(f=>/^(image|video)\//.test(f.type))?crypto.randomUUID():null; do {const f=selectedFiles[0];const id=crypto.randomUUID();let path=null;let kind=null;if(f){kind=f.type.startsWith('image/')?'image':f.type.startsWith('video/')?'video':f.type.startsWith('audio/')?'audio':'document';path=uid+'/'+crypto.randomUUID();const up=await db.storage.from('wabbie-media').upload(path,f,{contentType:f.type});if(up.error)throw up.error;}const result=await db.from('messages').insert({id,sender_id:uid,content:content||null,media_path:path,media_type:kind,file_name:f?(kind==='image'?(/^TW-(Sticker|GIF)-/.test(f.name)?f.name:'TW-'+new Date().toISOString().slice(0,10).replaceAll('-','')+'-'+id.slice(0,8)+'.'+({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'}[f.type]||'img')):f.name):null,reply_to:w6ReplyId,...(albumId?{album_id:albumId}:{})}).select().single();if(result.error){if(path){const check=await db.from('messages').select('id').eq('id',id).maybeSingle();if(!check.error&&!check.data)await db.storage.from('wabbie-media').remove([path]);}throw result.error;}messageMap.set(id,result.data);content='';$('message-input').value='';w6Reply(null);w6SaveDraft();if(f){selectedFiles.shift();window.twUploadProgress?.(++doneFiles,totalFiles);}showFiles();}while(selectedFiles.length);await renderMessages();tw263Bottom(true);}catch(err){$('chat-error').textContent=err.message;}finally{window.twUploadProgress?.(0,0);sending=false;irisNetwork();for(const id of ['send-button','attach-button','remove-attachment','message-input','emoji-button'])$(id).disabled=false;}};
 
 // ========================================
