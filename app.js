@@ -316,13 +316,13 @@ async function renderMessages() {
 
     const container = $("messages");
 
-    const nearBottom =
+    let nearBottom =
         container.scrollHeight -
         container.scrollTop -
         container.clientHeight < 180;
 
-    const previousScroll = container.scrollTop;
-    const viewportTop=container.getBoundingClientRect().top; const anchor=nearBottom?null:[...container.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>viewportTop); const anchorId=anchor?.dataset?.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
+    let previousScroll = container.scrollTop;
+    let viewportTop=container.getBoundingClientRect().top; let anchor=nearBottom?null:[...container.querySelectorAll("[data-message-id]")].find(n=>n.getBoundingClientRect().bottom>viewportTop); let anchorId=anchor?.dataset?.messageId, anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
 
     const messages = [...messageMap.values()]
         .sort((a, b) =>
@@ -349,6 +349,8 @@ async function renderMessages() {
     const unreadKey = unread[0]?.id;
     const albumGroups = new Map();
 
+    const priorArticles=new Map([...container.children].filter(n=>n.matches('article[data-message-id]')).map(n=>[n.dataset.messageId,n]));
+    const renderKeyFor=m=>JSON.stringify([[m],reactions.filter(r=>r.message_id===m.id),[w6Stars.has(m.id)],[!!m.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)],window.tw118Pref?.('dataSaver')]);
     const paths=[...new Set(messages.filter(m=>m.media_path&&!m.deleted_at&&!m.media_expired&&(!m.media_expires_at||Date.parse(m.media_expires_at)>Date.now())).map(m=>m.media_path))];
     const mediaPromises=new Map(paths.map(path=>[path,getMediaURL(path).catch(()=>null)]));
     for (const message of messages) {
@@ -370,7 +372,7 @@ async function renderMessages() {
                 document.createElement("div");
 
             divider.className = "date-divider";
-            divider.textContent = day;
+            divider.textContent = day; divider.dataset.date=date.toISOString();
 
             fragment.appendChild(divider);
 
@@ -378,6 +380,8 @@ async function renderMessages() {
         }
 
         if(message.id===unreadKey){const d=document.createElement('div');d.className='tw-unread';d.textContent=`${unread.length} unread message${unread.length===1?'':'s'}`;fragment.append(d);}
+        const prior=priorArticles.get(message.id);
+        if(prior&&!message.album_id&&prior.dataset.renderKey===renderKeyFor(message)){const placeholder=document.createElement('article');placeholder.dataset.messageId=message.id;fragment.append(placeholder);continue;}
         const bubble = document.createElement("article");
 
         bubble.dataset.messageId = message.id;
@@ -599,6 +603,11 @@ if (message.media_expires_at) {
         return;
     }
 
+    // Capture the live reading position immediately before DOM changes, not before network awaits.
+    nearBottom=container.scrollHeight-container.scrollTop-container.clientHeight<180;
+    previousScroll=container.scrollTop;viewportTop=container.getBoundingClientRect().top;
+    anchor=nearBottom?null:[...container.querySelectorAll('article[data-message-id]')].find(n=>n.getBoundingClientRect().bottom>viewportTop);
+    anchorId=anchor?.dataset.messageId;anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
     // Preserve unchanged top-level message nodes, including active media and focus.
     const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
     const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
@@ -609,7 +618,7 @@ if (message.media_expires_at) {
     if (nearBottom) {
         container.scrollTop = container.scrollHeight;
     } else {
-        const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); if(Math.abs(container.scrollTop-previousScroll)<3){if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
+        const nextAnchor=anchorId&&[...container.querySelectorAll("[data-message-id]")].find(n=>n.dataset.messageId===anchorId); {if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
     }
 }
 
@@ -906,7 +915,7 @@ async function w6Jump(id){if(!currentUser)return;const uid=currentUser.id;const 
 async function w6Library(){const token=++w6Request;const uid=currentUser?.id;if(!uid)return;const results=$('w6-results');results.replaceChildren();results.classList.toggle('tw-library-grid',w6Mode!=='search');$('w6-status').textContent='Loading…';let q=db.from('messages').select('*').is('deleted_at',null).order('created_at',{ascending:false}).limit(100);const term=$('w6-query').value.trim();if(w6Mode==='stars'){if(!w6Stars.size){$('w6-status').textContent='No saved messages yet.';return;}q=q.in('id',[...w6Stars]);}if(w6Mode==='media')q=q.not('media_path','is',null).gt('media_expires_at',new Date().toISOString());if(term)q=q.ilike('content','%'+term.replace(/[%_\\]/g,'\\$&')+'%');const {data,error}=await q;if(token!==w6Request||currentUser?.id!==uid)return;$('w6-status').textContent=error?error.message:data.length?`${data.length} result(s) · newest first`:'Nothing found.';for(const m of data||[]){const b=w6Button(w6Summary(m),()=>w6Jump(m.id));if(w6Mode!=="search") decorateLibraryCard(b,m);const time=document.createElement('small');time.textContent=new Date(m.created_at).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});b.append(time);results.append(b);}}
 for(const [id,mode,title] of [['w6-search','search','Find a message'],['w6-stars','stars','Saved messages'],['w6-media','media','Shared files']])$(id).onclick=()=>{w6Mode=mode;$('w6-title').textContent=title;$('w6-query').value='';$('w6-query').hidden=mode!=='search';$('w6-library').showModal();w6Library();};
 $('w6-close').onclick=()=>$('w6-library').close();let w6Timer;$('w6-query').oninput=()=>{clearTimeout(w6Timer);w6Timer=setTimeout(w6Library,300);};
-$('w6-older').onclick=async()=>{if(!currentUser||!messageMap.size)return;const uid=currentUser.id;const oldest=[...messageMap.values()].sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))[0];const q=await db.from('messages').select('*').or(`created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(100);if(currentUser?.id!==uid)return;if(q.error)return w6Error(q.error);if(!q.data.length){return;}const box=$('messages'),h=box.scrollHeight,top=box.scrollTop;for(const m of q.data)messageMap.set(m.id,m);await renderMessages();box.scrollTop=top+box.scrollHeight-h;};
+let tw221History={session:-1,busy:false,end:false};async function tw221Older(){if(!currentUser||!messageMap.size)return;const version=sessionVersion;if(tw221History.session!==version)tw221History={session:version,busy:false,end:false};const state=tw221History;if(state.busy||state.end)return;const oldest=[...messageMap.values()].filter(m=>!m.id.startsWith('pending-')).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))[0];if(!oldest)return;state.busy=true;try{const q=await db.from('messages').select('*').or(`created_at.lt.${oldest.created_at},and(created_at.eq.${oldest.created_at},id.lt.${oldest.id})`).order('created_at',{ascending:false}).order('id',{ascending:false}).limit(60);if(version!==sessionVersion)return;if(q.error){w6Error(q.error);return}state.end=q.data.length<60;for(const m of q.data)if(!messageMap.has(m.id))messageMap.set(m.id,m);if(q.data.length)await renderMessages();}finally{state.busy=false}}$('w6-older').onclick=tw221Older;let tw221ScrollFrame=0;$('messages').addEventListener('scroll',()=>{if(tw221ScrollFrame)return;tw221ScrollFrame=requestAnimationFrame(()=>{tw221ScrollFrame=0;const box=$('messages');if(box.scrollTop<Math.max(1600,box.clientHeight*3))void tw221Older().catch(console.error)})},{passive:true});
 
 // V7 presentation helpers; no database changes.
 (()=>{const list=document.getElementById('messages'), latest=document.getElementById('w7-latest'), avatar=document.getElementById('friend-avatar'), side=document.getElementById('w7-side-avatar');const sync=()=>{latest.hidden=list.scrollHeight-list.clientHeight-list.scrollTop<180;};list.addEventListener('scroll',sync,{passive:true});new MutationObserver(sync).observe(list,{childList:true});latest.addEventListener('click',()=>{list.scrollTop=list.scrollHeight;sync();});const mirror=()=>{side.src=avatar.getAttribute('src')||'logo.webp';};new MutationObserver(mirror).observe(avatar,{attributes:true,attributeFilter:['src']});mirror();for(const img of [avatar,side,document.getElementById('my-avatar')])img.addEventListener('error',()=>{if(!img.src.endsWith('/logo.webp'))img.src='logo.webp';});})();
