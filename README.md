@@ -178,3 +178,6 @@ Whole compact Island is a touch drag surface, including artwork, title and butto
 
 ## V22.0 Island interaction correction
 Replaced V21.9 pointer-capture and child-only animation with native touch identifier tracking and a single transform on the entire fixed Island shell, preserving its centering. Frame-coalesced drag, release thresholds 105px vertical / max(110px,33% width) horizontal, snapback, exit, cancellation and post-drag click suppression. Mobile X remains hidden. Syntax checked; real-device testing outstanding. No SQL changes.
+
+## V22.1 history scrolling
+Prefetch 60 older messages when within three viewports (minimum 1600px) of top; session-scoped request guard and end detection; remove duplicate height-based scroll correction; capture anchor immediately before DOM commit; skip rebuilding unchanged non-album messages. Floating date uses local calendar days: Today, Yesterday, weekdays for 2–7 days, full date thereafter. JS syntax checked, authenticated scroll testing outstanding. No SQL changes.
