@@ -1,0 +1,11 @@
+create table if not exists public.wabbie_music_playlist (message_id uuid primary key references public.messages(id) on delete cascade, added_by uuid not null default auth.uid() references public.members(id), added_at timestamptz not null default now());
+alter table public.wabbie_music_playlist enable row level security;
+grant select,insert,delete on public.wabbie_music_playlist to authenticated;
+create policy music_playlist_read on public.wabbie_music_playlist for select to authenticated using (public.is_wabbie());
+create policy music_playlist_add on public.wabbie_music_playlist for insert to authenticated with check (public.is_wabbie() and added_by=auth.uid() and exists(select 1 from public.messages m where m.id=message_id and m.media_type='audio' and m.media_path is not null and m.deleted_at is null and m.media_expires_at>now()));
+create policy music_playlist_remove on public.wabbie_music_playlist for delete to authenticated using (public.is_wabbie());
+create table if not exists public.wabbie_listening (host uuid primary key references public.members(id), message_id uuid not null references public.messages(id) on delete cascade, position double precision not null check(position>=0 and position<86400), playing boolean not null, updated_at timestamptz not null default now());
+alter table public.wabbie_listening enable row level security;
+grant select,insert,update,delete on public.wabbie_listening to authenticated;
+create policy listening_read on public.wabbie_listening for select to authenticated using(public.is_wabbie());
+create policy listening_write on public.wabbie_listening for all to authenticated using(public.is_wabbie() and host=auth.uid()) with check(public.is_wabbie() and host=auth.uid());
