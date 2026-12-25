@@ -335,13 +335,12 @@ async function tw271RenderOnce() {
         message => message.id
     );
 
-    const signature = JSON.stringify([messages, reactions, [...w6Stars], messages.map(m => !!m.media_expires_at && Date.now() >= Date.parse(m.media_expires_at))]);
+    const signature = JSON.stringify([new Date().toDateString(),messages, reactions, [...w6Stars], messages.map(m => !!m.media_expires_at && Date.now() >= Date.parse(m.media_expires_at))]);
     if (signature === renderSignature && !$("messages").querySelector(".motion-skeleton")) return;
     const version=++renderVersion;
     const fragment = document.createDocumentFragment();
     if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='No messages yet. Send a message to begin.'; fragment.append(empty); }
 
-    let previousDate = "";
     const unread = messages.filter(m=>m.sender_id!==userId&&!m.seen_at&&!m.deleted_at);
     const unreadKey = unread[0]?.id;
     const albumGroups = new Map();
@@ -352,30 +351,6 @@ async function tw271RenderOnce() {
     const mediaPromises=new Map(paths.map(path=>[path,getMediaURL(path).catch(()=>null)]));
     for (const message of messages) {
         try {
-        const date = new Date(message.created_at);
-
-        const day = date.toLocaleDateString(
-            undefined,
-            {
-                day: "numeric",
-                month: "long",
-                year: "numeric"
-            }
-        );
-
-        if (day !== previousDate) {
-
-            const divider =
-                document.createElement("div");
-
-            divider.className = "date-divider";
-            divider.textContent = day; divider.dataset.date=date.toISOString();
-
-            fragment.appendChild(divider);
-
-            previousDate = day;
-        }
-
         if(message.id===unreadKey){const d=document.createElement('div');d.className='tw-unread';d.textContent=`${unread.length} unread message${unread.length===1?'':'s'}`;fragment.append(d);}
         const prior=priorArticles.get(message.id);
         if(prior&&!message.album_id&&prior.dataset.renderKey===renderKeyFor(message)){const placeholder=document.createElement('article');placeholder.dataset.messageId=message.id;fragment.append(placeholder);continue;}
