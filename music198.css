@@ -24,3 +24,6 @@
 
 /* V21.7 consistent trail and dismissal */
 .m154-card .tw216-full{height:38px;width:100%;grid-column:1/-1}.m154-card .tw216-native.m154-seek{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;z-index:2}.tw216-trail svg{width:100%;height:100%}.li171 .li171-mini{touch-action:none}.li171 .tw217-stop{display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border:0;border-radius:50%;background:#ffffff18;color:inherit;font-size:20px;line-height:1;padding:0}.m154-card button[data-tw214=repeat][aria-pressed=true]{color:#ed9bc8}.m154-card button[data-tw214=repeat] svg{width:24px;height:24px}@media(pointer:coarse){.li171 .tw217-stop{display:none}}@media(pointer:fine){.li171 .tw217-stop:hover{background:#ffffff35}}
+
+/* V21.8 desktop-only close, touch drag */
+@media(max-width:767px),(hover:none),(pointer:coarse){.li171 .tw217-stop{display:none!important}.li171 .li171-mini{touch-action:none;user-select:none;-webkit-user-select:none}}@media(prefers-reduced-motion:reduce){.li171 .li171-mini{transition:none!important}}
