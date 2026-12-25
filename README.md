@@ -193,3 +193,6 @@ Use nonmodal review to avoid native dialog inert/focus lock, defer automatic rev
 
 ## V22.5 attachment review rebuild
 Dedicated non-dialog screen; independent close lifecycle; no shared dialog replacement or Island reparenting during review; controls render before media; sequential 96px image thumbnails with epoch cancellation; video/audio preload none; photo editor retains separate dialog. Bunny icons and inline sending retained. Syntax checked only; device freeze not reproduced. No SQL changes.
+
+## V22.6 freeze audit
+Guard header profile observer against same-value DOM writes; guard Island reset observer against self-triggered class mutations; remove obsolete hidden attachment-name image decoding wrapper; use lightweight icons in fallback tray. Research: https://issues.chromium.org/issues/417674990 and https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver/observe. Syntax checked, live authenticated regression not verified. No SQL changes.
