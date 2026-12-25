@@ -175,3 +175,6 @@ This is a reconstructed handover, not a verified exhaustive commit audit. Consul
 
 ## V21.9 gesture correction
 Whole compact Island is a touch drag surface, including artwork, title and buttons. Capture after 10px movement; ordinary taps retain their actions. Track both axes, suppress post-drag clicks, use independent translate property and Web Animations for snapback/exit. Dismiss on release beyond 100px vertical or max(100px,30% width) horizontal. Mobile X remains hidden. JS syntax checked; real touch testing outstanding. No SQL changes.
+
+## V22.0 Island interaction correction
+Replaced V21.9 pointer-capture and child-only animation with native touch identifier tracking and a single transform on the entire fixed Island shell, preserving its centering. Frame-coalesced drag, release thresholds 105px vertical / max(110px,33% width) horizontal, snapback, exit, cancellation and post-drag click suppression. Mobile X remains hidden. Syntax checked; real-device testing outstanding. No SQL changes.
