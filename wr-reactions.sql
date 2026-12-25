@@ -1,0 +1,7 @@
+create table if not exists public.wr_reactions (turn_id uuid not null references public.wr_turns(id) on delete cascade, uid uuid not null references auth.users(id) on delete cascade, emoji text not null check(char_length(emoji) between 1 and 32), primary key(turn_id,uid));
+alter table public.wr_reactions enable row level security;
+grant select,insert,update,delete on public.wr_reactions to authenticated;
+create policy wr_reactions_read on public.wr_reactions for select to authenticated using (exists(select 1 from public.members where id=auth.uid()) and exists(select 1 from public.wr_turns where id=turn_id and scope='shared'));
+create policy wr_reactions_insert on public.wr_reactions for insert to authenticated with check(uid=auth.uid() and exists(select 1 from public.members where id=auth.uid()) and exists(select 1 from public.wr_turns where id=turn_id and scope='shared'));
+create policy wr_reactions_update on public.wr_reactions for update to authenticated using(uid=auth.uid()) with check(uid=auth.uid() and exists(select 1 from public.members where id=auth.uid()) and exists(select 1 from public.wr_turns where id=turn_id and scope='shared'));
+create policy wr_reactions_delete on public.wr_reactions for delete to authenticated using(uid=auth.uid());
