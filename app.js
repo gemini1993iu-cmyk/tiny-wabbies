@@ -299,7 +299,7 @@ async function tw123GetMediaURL(path) {
 
 let tw263Frame=0,tw263Following=false,tw263Owner=null,tw269Until=0;
 function tw263Cancel(){cancelAnimationFrame(tw263Frame);tw263Frame=0;tw263Following=false}
-function tw263Bottom(smooth=true){const el=$("messages");tw263Cancel();if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=el.scrollHeight;return}const start=el.scrollTop,t0=performance.now(),uid=currentUser?.id;tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const t=Math.min(1,(now-t0)/320),end=Math.max(0,el.scrollHeight-el.clientHeight);el.scrollTop=start+(end-start)*(1-Math.pow(1-t,3));if(t<1)tw263Frame=requestAnimationFrame(tick);else tw263Cancel()}tw263Frame=requestAnimationFrame(tick)}
+function tw263Bottom(smooth=true){const el=$("messages");if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){tw263Cancel();el.scrollTop=el.scrollHeight;return}if(tw263Following)return;const uid=currentUser?.id;let last=performance.now();tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const end=Math.max(0,el.scrollHeight-el.clientHeight),distance=end-el.scrollTop,dt=Math.min(40,Math.max(1,now-last));last=now;if(Math.abs(distance)<=1){el.scrollTop=end;tw263Cancel();return}el.scrollTop+=Math.sign(distance)*Math.max(1,Math.abs(distance)*(1-Math.exp(-dt/85)));tw263Frame=requestAnimationFrame(tick)}tw263Frame=requestAnimationFrame(tick)}
 window.tw263Bottom=tw263Bottom;for(const event of ["wheel","touchstart","pointerdown","keydown"])$("messages").addEventListener(event,()=>{tw269Until=0;tw263Cancel()},{passive:true});
 const tw269List=$("messages");function tw269Settle(){if(currentUser&&performance.now()<tw269Until){tw269List.scrollTop=tw269List.scrollHeight;requestAnimationFrame(()=>{if(performance.now()<tw269Until)tw269List.scrollTop=tw269List.scrollHeight})}}new ResizeObserver(tw269Settle).observe(tw269List);new MutationObserver(tw269Settle).observe(tw269List,{childList:true,subtree:true});tw269List.addEventListener("load",tw269Settle,true);
 let tw271RenderTask=null,tw271RenderAgain=false;
@@ -614,7 +614,7 @@ if (message.media_expires_at) {
     if (first || nearBottom) {
         if(first){tw269Until=performance.now()+2500;tw263Bottom(false);tw269Settle();for(const delay of [100,300,700,1500,2300])setTimeout(tw269Settle,delay);}else if(performance.now()<tw269Until)tw269Settle();else if(!tw263Following&&container.scrollHeight-container.clientHeight-container.scrollTop>2)tw263Bottom(true);
     } else {
-        const nextAnchor=visibleKey&&[...container.children].find(n=>timelineKey(n)===visibleKey); {if(nextAnchor)container.scrollTop+=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;else container.scrollTop=previousScroll;}
+        const nextAnchor=visibleKey&&[...container.children].find(n=>timelineKey(n)===visibleKey); {if(nextAnchor){const delta=nextAnchor.getBoundingClientRect().top-container.getBoundingClientRect().top-anchorOffset;if(Math.abs(delta)>1)container.scrollTop+=delta;}else if(Math.abs(container.scrollTop-previousScroll)>1)container.scrollTop=previousScroll;}
     }
 }
 
