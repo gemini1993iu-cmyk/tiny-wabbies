@@ -30,3 +30,6 @@
 
 /* V21.9 whole-island drag surface */
 @media(any-pointer:coarse){.li171:not(.li193-full),.li171:not(.li193-full) .li171-mini,.li171:not(.li193-full) .li171-mini *{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.li171:not(.li193-full){overflow:visible}.li171 .li171-mini.tw219-dragging{transition:none!important;will-change:translate,opacity}.li171 .li171-mini.tw219-dragging *{pointer-events:none}}
+
+/* V22.0 single shell transform; no detached moving contents */
+.li171.m156-island:not(.li193-full).tw220-drag,.li171.m156-island:not(.li193-full).tw220-settle{transform:translate3d(calc(-50% + var(--tw220-x,0px)),var(--tw220-y,0px),0)!important;opacity:var(--tw220-opacity,1);will-change:transform,opacity}.li171.m156-island.tw220-drag{transition:none!important}.li171.m156-island.tw220-settle{transition:transform 280ms cubic-bezier(.2,.8,.2,1),opacity 260ms ease!important}.li171.m156-island:not(.li193-full){touch-action:none;-webkit-touch-callout:none}@media(prefers-reduced-motion:reduce){.li171.m156-island.tw220-settle{transition:none!important}}
