@@ -4,3 +4,6 @@ dialog.m138-dialog.tw222-review{position:fixed!important;inset:0!important;margi
 
 /* V22.3 attachment bunny glyphs */
 .tw223-icon{width:24px;height:24px;flex:none;vertical-align:middle}.tw222-review .tw223-icon{width:26px;height:26px}.tw222-strip button:has(.tw223-icon){display:grid;place-items:center}.tw222-footer .tw222-send .tw223-icon{width:29px;height:29px}.tw222-review header button{display:grid;place-items:center}
+
+/* V22.4 nonmodal fullscreen review avoids browser inert focus lock */
+dialog.m138-dialog[open]{z-index:2147483000!important}dialog.m138-dialog.tw222-review[open]{pointer-events:auto!important;visibility:visible!important;opacity:1!important}body:has(dialog.tw222-review[open]) #attachment-preview{display:none!important}
