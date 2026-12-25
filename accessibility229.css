@@ -1,0 +1,6 @@
+/* V22.9 keyboard and motion accessibility */
+:where(button,a,input,textarea,select,[tabindex]):focus-visible{outline:2px solid #c8a4ff!important;outline-offset:3px!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+body[data-motion="off"] *,body[data-motion="off"] *::before,body[data-motion="off"] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+@media(forced-colors:active){button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid Highlight!important}.receipt svg{forced-color-adjust:auto}}
+@media(pointer:coarse){#attach-button,#emoji-button,#send-button,#voice134{min-width:44px;min-height:44px}}
