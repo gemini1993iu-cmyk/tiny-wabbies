@@ -302,7 +302,9 @@ function tw263Cancel(){cancelAnimationFrame(tw263Frame);tw263Frame=0;tw263Follow
 function tw263Bottom(smooth=true){const el=$("messages");tw263Cancel();if(!smooth||matchMedia("(prefers-reduced-motion: reduce)").matches){el.scrollTop=el.scrollHeight;return}const start=el.scrollTop,t0=performance.now(),uid=currentUser?.id;tw263Following=true;function tick(now){if(uid!==currentUser?.id){tw263Cancel();return}const t=Math.min(1,(now-t0)/320),end=Math.max(0,el.scrollHeight-el.clientHeight);el.scrollTop=start+(end-start)*(1-Math.pow(1-t,3));if(t<1)tw263Frame=requestAnimationFrame(tick);else tw263Cancel()}tw263Frame=requestAnimationFrame(tick)}
 window.tw263Bottom=tw263Bottom;for(const event of ["wheel","touchstart","pointerdown","keydown"])$("messages").addEventListener(event,()=>{tw269Until=0;tw263Cancel()},{passive:true});
 const tw269List=$("messages");function tw269Settle(){if(currentUser&&performance.now()<tw269Until){tw269List.scrollTop=tw269List.scrollHeight;requestAnimationFrame(()=>{if(performance.now()<tw269Until)tw269List.scrollTop=tw269List.scrollHeight})}}new ResizeObserver(tw269Settle).observe(tw269List);new MutationObserver(tw269Settle).observe(tw269List,{childList:true,subtree:true});tw269List.addEventListener("load",tw269Settle,true);
-async function renderMessages() {
+let tw271RenderTask=null,tw271RenderAgain=false;
+function renderMessages(){if(tw271RenderTask){tw271RenderAgain=true;return tw271RenderTask}tw271RenderTask=(async()=>{do{tw271RenderAgain=false;await tw271RenderOnce()}while(tw271RenderAgain)})().finally(()=>{tw271RenderTask=null});return tw271RenderTask}
+async function tw271RenderOnce() {
 
     if (!currentUser) return;
 
@@ -604,14 +606,14 @@ if (message.media_expires_at) {
     anchor=nearBottom?null:[...container.querySelectorAll('article[data-message-id]')].find(n=>n.getBoundingClientRect().bottom>viewportTop);
     anchorId=anchor?.dataset.messageId;anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
     // Preserve unchanged top-level message nodes, including active media and focus.
-    const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:null;
+    const keyOf=n=>n.matches('article[data-message-id]')?'m:'+n.dataset.messageId:n.matches('.tw-album')?'a:'+Array.from(n.querySelectorAll('[data-message-id]')).map(x=>x.dataset.messageId).join(','):n.className==='date-divider'?'d:'+n.textContent:n.className==='tw-unread'?'u:'+n.textContent:null;
     const old=new Map([...container.children].map(n=>[keyOf(n),n]).filter(([k])=>k));
     const reuse=new Map();for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=(n.matches('article')?[n]:Array.from(n.querySelectorAll('[data-message-id]'))).map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
     nearBottom=tw263Following||container.scrollHeight-container.scrollTop-container.clientHeight<180;previousScroll=container.scrollTop;viewportTop=container.getBoundingClientRect().top;anchor=nearBottom?null:[...container.querySelectorAll('[data-message-id]')].find(n=>n.getBoundingClientRect().bottom>viewportTop);anchorId=anchor?.dataset.messageId;anchorOffset=anchor?anchor.getBoundingClientRect().top-viewportTop:0;
-    const desired=[...fragment.children].map(n=>reuse.get(n)||n);window.twMergeCallEvents?.(desired,container);window.twMergeWrEvents?.(desired,container);for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
+    const desired=[...fragment.children].map(n=>reuse.get(n)||n);window.twMergeCallEvents?.(desired,container);window.twMergeWrEvents?.(desired,container);for(const n of [...container.children]){const id=n.dataset.outboxId||n.dataset.attachmentPendingId;if(id&&!messageMap.has(id))desired.push(n)}const keep=new Set(desired);for(const n of [...container.children])if(!keep.has(n))n.remove();for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
 
     renderSignature = signature;
-    const first=tw263Owner!==userId||!existingIds.length;tw263Owner=userId;
+    const first=tw263Owner!==userId;tw263Owner=userId;
     const appended=newIds.length>0&&!existingIds.includes(newIds[newIds.length-1]);
     if (first || nearBottom) {
         if(first){tw269Until=performance.now()+2500;tw263Bottom(false);tw269Settle();for(const delay of [100,300,700,1500,2300])setTimeout(tw269Settle,delay);}else if(performance.now()<tw269Until)tw269Settle();else if(!tw263Following&&container.scrollHeight-container.clientHeight-container.scrollTop>2)tw263Bottom(true);
