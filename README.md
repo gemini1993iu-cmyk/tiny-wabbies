@@ -205,3 +205,6 @@ Realtime broadcast starts on first keystroke; 1500ms idle deadline renewed by ke
 
 ## V22.8 expression picker
 Retain existing emoji catalogue and local sticker library; GIF and sticker selection sends directly through durable message form, without attachment preview; protect existing draft, reject stale GIF results, 250ms search debounce, remember active tab in session, GIPHY attribution. Existing edge function required. Syntax checked only; live sending and catalogue not verified. No SQL changes.
+
+## V22.9 performance, accessibility and reliability
+Music card renderer respects custom transport icons and avoids unchanged time text writes; detached card listeners self-remove on next event. Bunny trail updates capped near 30fps, scans every 500ms, skips hidden tabs and unchanged paused frames, respects motion off. Network banner clears on logout, improves connected-state matching and status semantics. Keyboard focus, reduced motion, forced-colors and coarse-pointer composer target CSS. Service worker cache-write failure no longer discards successful network response. Syntax checked; no measured benchmark, accessibility audit or authenticated regression test. No SQL changes.
