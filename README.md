@@ -1,0 +1,174 @@
+# Tiny Wabbies
+
+Private, two-person messaging web application for Brown Wabby and White Wabby. Created because one friend lost her phone and needed laptop-based messaging. Free tools only. GitHub Pages frontend, Supabase authentication, database and private storage. Production: https://gemini1993iu-cmyk.github.io/tiny-wabbies/
+
+## Mandatory handover instructions
+
+Read this README, the actual source and SQL before editing. Preserve approved features. Commit directly to this repository, not ZIPs. Do not claim visual or authenticated testing without doing it. Never expose credentials, service-role keys or private messages. Do not replace the app with a mockup. Keep the bunny identity, official logo and user-uploaded avatars. APK work is on hold. Update this README with every release, including actual changes, migrations, tests and unresolved bugs.
+
+## Product requirements
+
+- Exactly two intended members; identity follows authenticated user ID, not hardcoded account ordering. Brown Wabby and White Wabby must never be swapped.
+- WhatsApp-inspired messaging structure, compact bubbles and tails, reactions, reply, edit, delete, selection, search, unread divider, reliable receipts (one grey bunny sent, two grey delivered, two blue seen, red unsent), 2.5-second undo without countdown prose.
+- Purple liquid glass / Iris Expressive identity; individually designed bunny icons, not repeated generic frames. Desktop permanently collapsed navigation rail, contextual details, independent Notes window, mobile no bottom menu. Settings contain Design Studio, sign out and storage. Avoid clutter.
+- Attachments: multiple files, drag/drop, pasted screenshots, review, rename, image editing, previews, album grouping. Seven-day media retention. All attachments in immersive masonry gallery. GIFs/stickers/link previews standalone, no raw URL when preview replaces it. Shared links organized into music/videos; verify current categories before changing.
+- Voice notes distinct from music, clear recording, waveform, speed, lock/cancel; calls bunny-themed. Status full-screen with profile rings, notifications, delete, text/media; no chapters/collections or custom Wabbies sticker pack.
+- Wallpaper account-synced, desktop entire 9:16 artwork visible, mobile full cover. Fast loading, stable skeletons, no grey bars or profile flicker. Last active: hour/minute, same day no date, weekday within week, older date; active when online.
+- Music: Apple Music-inspired immersive artwork, seamless blur, lyrics, queue, favourites, playlists, sleep timer, metadata correction, shared listening. One audio engine across chat, gallery and Listening Island. Metadata should automatically update titles and cover art everywhere. Accurate lyrics matching, no fabricated timing. Bunny chase seek bar across all three surfaces, proportional playhead, hopping followers, wave and dust. Mobile Island has no X; swipe any direction with deliberate threshold, drag feedback, snapback and animated dismissal; desktop X stops playback.
+
+## Architecture
+
+Static HTML/CSS/JavaScript, no build required for web deployment. index.html loads layered scripts and styles. app.js holds db, currentUser, messageMap, selectedFiles, authentication, loading/rendering, media URL retrieval and send pipeline. Service worker sw.js uses network-first shell cache and versioned asset URLs. Bump both relevant query versions and shell cache on releases. Inspect script order and CSS specificity; later overrides can conflict. Supabase RLS is essential; never rely on UI hiding for security.
+
+Current assets referenced by index.html (source-derived):
+- `style.css`
+- `design.css`
+- `v9.css`
+- `redesign.css`
+- `complete.css`
+- `fix93.css`
+- `motion.css`
+- `studio.css`
+- `social97.css`
+- `polish98.css`
+- `extras99.css`
+- `picker100.css`
+- `iris-expressive.css`
+- `workspace111.css`
+- `messaging112.css`
+- `gallery113.css`
+- `expression114.css`
+- `motion115.css`
+- `status116.css`
+- `music117.css`
+- `reliability118.css`
+- `correction119.css`
+- `settings120.css`
+- `refinements121.css`
+- `refinements122.css`
+- `refinements123.css`
+- `mobile124.css`
+- `messaging125.css`
+- `bunny126.css`
+- `interaction127.css`
+- `gestures128.css`
+- `corrections129.css`
+- `voice134.css`
+- `conversation136.css`
+- `media138.css`
+- `links139.css`
+- `navigation141.css`
+- `flat142.css`
+- `motion144.css`
+- `reliability145.css`
+- `voice151.css`
+- `music154.css`
+- `notes159.css`
+- `send161.css`
+- `media170.css`
+- `context173.css`
+- `conversation182.css`
+- `status186.css`
+- `receipts188.css`
+- `attachment189.css`
+- `calls190.css`
+- `music198.css`
+- `fix93.js`
+- `app.js`
+- `v9.js`
+- `redesign.js`
+- `complete.js`
+- `motion.js`
+- `studio.js`
+- `social97.js`
+- `polish98.js`
+- `extras99.js`
+- `picker100.js`
+- `polish101.js`
+- `workspace111.js`
+- `messaging112.js`
+- `expression114.js`
+- `motion115.js`
+- `status116.js`
+- `music117.js`
+- `reliability118.js`
+- `correction119.js`
+- `settings120.js`
+- `refinements122.js`
+- `gallery113.js`
+- `refinements123.js`
+- `mobile124.js`
+- `messaging125.js`
+- `bunny126.js`
+- `interaction127.js`
+- `gestures128.js`
+- `voice134.js`
+- `conversation136.js`
+- `media138.js`
+- `links139.js`
+- `navigation141.js`
+- `flat142.js`
+- `motion144.js`
+- `reliability145.js`
+- `preferences146.js`
+- `music154.js`
+- `island156.js`
+- `notes159.js`
+- `context173.js`
+- `conversation182.js`
+- `receipts188.js`
+- `calls190.js`
+- `music-bunny214.js`
+- `bunny-trail216.js`
+
+### Key modules
+
+- app.js: auth, membership, messages, signed URLs, polling/realtime, rendering, uploads.
+- workspace111 / messaging112 / gallery113 / expression114 / status116 / music117 / reliability118: major feature layers.
+- interaction127: wallpaper and quick reactions; gestures128: mobile contextual actions; voice134: recording; media138: attachment studio; links139: links; navigation141: workspace navigation; preferences146: account preferences.
+- music154.js: chat music cards, metadata extraction and playback bridge. island156.js: central audio engine, player, lyrics, metadata, queue, shared listening. music198.css: current immersive player styles. music-bunny214.js: semantic icon overrides. bunny-trail216.js: animated seek component and Island dismissal. window.tw171Music is the playback API. window.twMusicMetadata is the metadata bridge.
+- calls190.js: WebRTC voice calls; requires SQL, both pages open, connectivity limitations.
+- android/ and Android workflow: paused, do not resume without request.
+
+## Database and deployment
+
+Supabase public.members references auth.users; public.messages stores sender, content, media path/type, timestamps. Private buckets wabbie-media, wabbie-avatars, wabbie-wallpapers and status storage. is_wabbie() membership guard. Historical migrations added reactions, read/delivery state, editing/deletion, reply, stars, pin, album, typing, status, preferences, wallpaper, calls and music. Inspect actual SQL files and deployed schema before applying migrations; some historical policies are not idempotent. Never run destructive SQL blindly. Media cleanup requires deployed cleanup-media Edge Function and scheduled job; verify rather than assume. wabbie-api Edge Function provides previews/GIFs with configured secrets. No secrets belong in this README.
+
+voice-calls.sql and music-sharing.sql require manual application in Supabase SQL editor if not already applied. Music sharing tables wabbie_music_playlist and wabbie_listening use membership RLS. No new SQL for V21.3–21.8. GitHub Pages serves main branch. Existing browser smoke workflow tests public login and viewport, not authenticated two-user flows.
+
+## Historical development (reconstructed from prior project history)
+
+- V1–V4: initial private chat, login identity fixes, avatars, seven-day media expiry, presence, reactions, receipts, attachments.
+- V5–V8: edit/delete, reply, search, stars, pin, drafts, history, workspace and media.
+- V9–V10: Material Expressive design, adaptive workspace, albums, link previews, emoji/GIF/stickers, themes, notes, status, polls/checklists, offline, API integration.
+- V11: Iris Expressive, workspace111, messaging112, gallery113, expression114, motion, status116, music117, reliability118; status rings/notifications, remove unwanted sticker pack.
+- V12: settings cleanup, collapsed rail, independent Notes, mobile layout, bubble tails, 2.5s undo, bunny icons, wallpaper sync, long press/swipe/triple-tap reactions.
+- V13: voice recording, waveform, lock/cancel, attachment studio, link classification.
+- V14: standalone GIF/sticker/link cards, unified masonry gallery, motion, reliability, preference sync, smoke tests, message loading and unread fixes.
+- V15: composer animation, voice quality, separate music cards, metadata/artwork, initial Listening Island and Apple Music controls, Notes.
+- V16: compact undo and standalone media.
+- V17: upload reliability, recent attachments, contextual bunny menus.
+- V18: remove unwanted timeline/navigator, spoiler, status improvements, bunny receipts, attachment review.
+- V19: voice calls, immersive music redesign, universal filename parsing, artwork blur, persistent Island improvements.
+- V20: metadata bridge, chat cover/title fixes, lyrics matching and timing, dissolving timing bar.
+- V21.0: music metadata cache, correction, favourites, queue, sleep timer, timing memory, artwork layout.
+- V21.1: music library, session recovery, palette extraction, lyrics cache.
+- V21.2: shared playlists/listening SQL, enhanced LRC word timing where provided, decorative artwork animation.
+- V21.3: integrated music feature dock, queue header, session indicator.
+- V21.4: bunny music icons and slider thumb.
+- V21.5: replace repeated bunny frames with individually drawn icons.
+- V21.6: custom bunny playhead, wave, hopping followers, dust.
+- V21.7: proportional SVG, shared chat seek component, repeat icon, four-way swipe and desktop X.
+- V21.8: hide mobile X, deliberate release-to-dismiss threshold (vertical 100px, horizontal max 105px or 32% width), pointer tracking, drag fade/rotation, snapback, animated exit. JS syntax checked; no live authenticated/browser validation.
+
+## Outstanding work and verification
+
+This is a reconstructed handover, not a verified exhaustive commit audit. Consult git history for exact changes and inspect actual source for current behavior. Advanced lyrics translation/romanization and genuine audio-reactive visualization remain unfinished; decorative animation is not audio analysis. Embedded artwork synchronization and metadata race conditions need verification. Shared listening needs two authenticated users, SQL applied and autoplay testing. Voice calls need real network testing; no guaranteed TURN service. Notes may be local-only. Status notifications are not guaranteed when site closed. Verify wallpaper sync, unread/receipts, media expiration, upload retries, mobile keyboard, reaction clipping and login. Verify all three bunny seek bars preserve proportions, actual progress, pause/reduced-motion behavior and touch/keyboard seeking. Test mobile swipe on real touch devices, short swipes snap back, long swipes stop audio only after release, controls remain tappable, desktop X works. Test player expansion and lyrics layout at narrow and wide viewports. Never mark these passed based solely on syntax checks.
+
+## Release checklist
+
+1. Read relevant files and identify existing behavior and user constraints.
+2. Implement actual feature, avoid duplicating competing handlers or styles.
+3. Validate syntax, test public and authenticated flows when possible, test mobile and desktop.
+4. Update asset versions and service-worker cache; commit directly.
+5. Update this README with changes, migration requirements, tests actually run and remaining issues. Report limitations to the user.
