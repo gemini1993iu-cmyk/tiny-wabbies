@@ -142,6 +142,7 @@ async function openChat(user) {
     if(version!==sessionVersion)return;
     $("login-screen").hidden = true;
     $("chat-screen").hidden = false;
+    window.twPushReady?.();
 
     if (!messageMap.size) { $("messages").innerHTML = '<div class="motion-skeleton" role="status" aria-label="Loading messages"><i></i><i></i><i></i><i></i><i></i></div>'; }
     void subscribeToMessages().catch(console.warn);
@@ -658,6 +659,7 @@ async function closeChat() {
     sessionVersion++;
     renderVersion++;
 
+    window.twPushClose?.();
     w6SaveDraft(); w6Reply(null); w6Stars.clear(); $("w6-pin").hidden=true; $("w6-library").close();
     currentUser = null;
     avatarURLs.clear(); avatarRequest++;
@@ -696,6 +698,7 @@ async function logout() {
         return;
     }
 
+    await window.twPushSignOut?.();
     const { error } = await db.auth.signOut({ scope: 'local' });
 
     if (error) {
@@ -903,3 +906,4 @@ function irisNetwork(){const el=$('iris-network');el.hidden=navigator.onLine;el.
 (()=>{const prefs={theme:'ink',density:'normal',size:'14',wall:true};try{Object.assign(prefs,JSON.parse(localStorage.getItem('iris-appearance')||'{}'));}catch{} const apply=()=>{document.body.dataset.irisTheme=prefs.theme;document.body.dataset.irisDensity=prefs.density;document.body.dataset.irisWall=String(prefs.wall);document.body.style.setProperty('--iris-size',prefs.size+'px');for(const key of ['theme','density','size'])$('iris-'+key).value=prefs[key];$('iris-wall').checked=prefs.wall;try{localStorage.setItem('iris-appearance',JSON.stringify(prefs));}catch{}};apply();for(const key of ['theme','density','size','wall'])$('iris-'+key).onchange=e=>{prefs[key]=key==='wall'?e.target.checked:e.target.value;apply();};$('iris-reset').onclick=()=>{Object.assign(prefs,{theme:'ink',density:'normal',size:'14',wall:true});apply();};$('iris-settings').onclick=()=>$('iris-dialog').showModal();$('iris-close').onclick=()=>$('iris-dialog').close();$('iris-image-close').onclick=()=>$('iris-image').close();$('iris-image').addEventListener('close',()=>{$('iris-image').querySelector('img').removeAttribute('src');});const list=$('messages');const openImage=img=>{if(!img.src)return;$('iris-image').querySelector('img').src=img.src;$('iris-image').showModal();};list.addEventListener('click',e=>{if(e.target.matches('img.message-media'))openImage(e.target);});list.addEventListener('keydown',e=>{if(e.target.matches('img.message-media')&&['Enter',' '].includes(e.key)){e.preventDefault();openImage(e.target);}});const decorate=()=>{for(const img of list.querySelectorAll('img.message-media')){img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Open shared image');} };new MutationObserver(decorate).observe(list,{childList:true,subtree:true});decorate();document.addEventListener('keydown',e=>{if(!currentUser)return;if(e.key==='Escape'){for(const id of ['emoji-panel','attach-menu'])$(id).hidden=true;}});window.addEventListener('online',irisNetwork);window.addEventListener('offline',irisNetwork);irisNetwork();const input=$('message-input');const resize=()=>{input.style.height='auto';input.style.height=Math.min(144,input.scrollHeight)+'px';};input.addEventListener('input',resize);$('message-form').addEventListener('submit',()=>setTimeout(resize,0));})();
 
 function formatLastActive(value){const d=new Date(value),n=new Date();const day=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/86400000;const age=day(n)-day(d),time=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});return age===0?time:age>0&&age<=7?d.toLocaleDateString([],{weekday:'long'})+' at '+time:d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})+' at '+time;}
+

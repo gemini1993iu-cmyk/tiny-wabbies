@@ -1,0 +1,7 @@
+.tw304-push{max-width:min(440px,calc(100vw - 24px));box-sizing:border-box}
+.tw304-push p{line-height:1.45;margin:8px 0}
+.tw304-state{padding:12px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:12px}
+.tw304-push-actions{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.tw304-push-actions button{min-height:42px;width:100%}
+.tw304-push-actions button[hidden]{display:none!important}
+.tw304-note{font-size:.82rem;opacity:.76}
