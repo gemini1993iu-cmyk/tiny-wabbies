@@ -13,7 +13,7 @@
   const dialog = E('dialog',null,'tw118-dialog settings120 tw304-push');
   dialog.setAttribute('aria-label','Device notifications');
   const header=E('header'); header.append(E('h2','Device notifications'),B('Close',()=>dialog.close()));
-  const desc=E('p','Message previews show the sender and message text, including on your lock screen when your device allows it.');
+  const desc=E('p','Notifications can show the sender’s name, photo and message on your lock screen.');
   const status=E('p','Checking this device…','tw304-state'); status.setAttribute('role','status');
   const enable=B('Enable notifications',()=>void turnOn());
   const disable=B('Disable on this device',()=>void turnOff());
@@ -87,10 +87,16 @@
     try{
       const sw=navigator.serviceWorker.controller || (registration||await navigator.serviceWorker.ready).active;
       if(message.uid && message.uid!==currentUser?.id)return;
+      if(message.type==='tw-push-profile'&&!optedHere())return;
       if(message.type==='tw-push-local'&&(!optedHere()||message.recipient!==currentUser.id))return;
       sw?.postMessage(message);
     }catch{}
   }
+  function syncProfile(force=false){
+    if(!optedHere()||!friendId||lastUid!==currentUser.id)return;
+    return window.twNotificationPortraits?.publish(postWorker,force);
+  }
+  window.twPushSyncProfile=syncProfile;
   function clearAlerts(message=[],ai=[]){
     const uid=currentUser?.id;
     if(!uid)return;
@@ -179,12 +185,14 @@
     for(const timer of fallbacks.values())clearTimeout(timer);
     fallbacks.clear();cleared.clear();wrReported.clear();lastReconcile=0;
     void postWorker({type:'tw-push-owner',uid:uid||null});
-    if(uid)void reconcile();
+    if(uid){void reconcile();void syncProfile(true);}
+    else window.twNotificationPortraits?.reset();
   }
   navigator.serviceWorker?.addEventListener('controllerchange',()=>{
     if(!currentUser)return;
     const uid=currentUser.id;
     void postWorker({type:'tw-push-owner',uid});
+    void syncProfile(true);
     const state={type:'tw-push-seen',uid,message:[],ai:[]};
     for(const key of cleared){const [kind,id]=key.split(':');state[kind].push(id);}
     if(cleared.size)void postWorker(state);
@@ -218,7 +226,7 @@
       }
       if(id!==stateRequest||currentUser?.id!==uid)return;
       active=enabled;
-      if(enabled)remember(uid,true);
+      if(enabled){remember(uid,true);void syncProfile();}
       if(dialog.open)paint(enabled?'Enabled on this device.':opted(uid)?'Subscription needs renewal. Enable notifications again.':'Notifications are disabled on this device.',enabled);
     }catch(e){
       if(id===stateRequest&&currentUser?.id===uid&&dialog.open)paint(e.message,false);
@@ -255,12 +263,13 @@
       if(currentUser?.id!==uid){await sub.unsubscribe();throw new Error('Account changed.');}
       const result=await invoke('register',{subscription:sub.toJSON()});
       if(!result.enabled)throw new Error('The device was not registered.');
-      remember(uid,true); active=true; paint('Enabled on this device.',true);
+      remember(uid,true); active=true;void syncProfile(true); paint('Enabled on this device.',true);
     }catch(e){paint(e.message,false);}
     finally{busy=false;paint(status.textContent,active);}
   }
   async function removeDevice({remote=true}={}){
     const uid=currentUser?.id; remember(uid,false); ++stateRequest;
+    if(uid)void postWorker({type:'tw-push-forget-profile',uid});
     if(!supported())return;
     const reg=registration||await navigator.serviceWorker.getRegistration();
     const sub=await reg?.pushManager.getSubscription();
@@ -287,6 +296,7 @@
     try{
       const sub=await registration?.pushManager.getSubscription();
       if(!sub)throw new Error('Subscription expired. Select Reconnect this device.');
+      await Promise.race([syncProfile(true),new Promise(resolve=>setTimeout(resolve,750))]);
       const r=await invoke('test',{endpoint:sub.endpoint});
       if(!r.accepted)throw new Error('Push service did not accept the test.');
       paint('Test accepted by the push service. Check your device notifications.',true);

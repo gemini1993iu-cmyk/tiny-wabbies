@@ -1,6 +1,16 @@
-# Tiny Wabbies — device-wide notifications (build 305)
+# Tiny Wabbies — device-wide notifications (build 306)
 
-## Activate the backend once
+## Upgrading from build 305
+
+**No SQL or Edge Function changes are needed.** Open or reload Tiny Wabbies once on each device with notifications enabled. While signed in, let the contact's photo load. **Settings → Device notifications → Send test notification** uses the same portrait and labels the preview as a test.
+
+Messages use the sender's display name, circular photo and message preview. Calls and status updates also identify the contact. A shared Wr Wabby reply uses the wizard's own name and portrait. Missing photos use initials, with the app icon as a fallback before the first sync.
+
+The device saves the contact name and a small PNG for the signed-in account. This lets the worker use the last synced portrait when the chat is closed, even after the private photo link expires. Changes sync as the chat refreshes its profile images. Disabling notifications in the app, signing out or switching accounts clears the saved notification profile. The worker does not store the private photo URL.
+
+The [Android notification guidelines](https://developer.android.com/design/ui/mobile/guides/home-screen/notifications) recommend a sender avatar for personal messages. Tiny Wabbies supplies the 192 px portrait as the [notification icon](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/showNotification) and a separate 96 px monochrome bunny as the badge. [Platform support](https://notifications.spec.whatwg.org/#fetching-notification-resources) determines whether either appears. The browser and operating system control placement, branding and lock-screen visibility.
+
+## First installation only — activate the backend once
 
 GitHub Pages serves the web app but cannot itself send Web Push after the page is closed. Supabase supplies this backend. The following must be completed in the existing **daepmmggoltendjwujti** project — not a new project.
 

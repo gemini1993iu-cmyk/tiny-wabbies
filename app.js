@@ -128,6 +128,7 @@ async function openChat(user) {
     currentUser = user;
     w6Restore();
     friendId = friend?.id;
+    window.twNotificationPortraits?.setContact(user.id,friend);
     void Promise.allSettled([refreshActivity(),loadProfilePhotos()]);
 
     $("my-name").textContent = me.display_name;
@@ -786,17 +787,39 @@ let avatarRequest = 0;
 async function loadProfilePhotos(force=false) {
     if (!currentUser) return;
     const uid=currentUser.id, request=++avatarRequest;
-    const {data:members,error}=await db.from('members').select('id, avatar_path');
+    const {data:members,error}=await db.from('members').select('id, display_name, avatar_path');
     if(error||currentUser?.id!==uid||request!==avatarRequest)return;
     await Promise.all(members.map(async member=>{
         const element=$(member.id===uid?'my-avatar':'friend-avatar');
         if(!element)return;
-        if(!member.avatar_path){element.src='logo.webp';avatarURLs.delete(member.id);return;}
+        const notify=(url,image)=>{
+            if(member.id!==friendId||currentUser?.id!==uid||request!==avatarRequest)return;
+            window.twNotificationPortraits?.setContact(uid,member,url,image);
+            window.twPushSyncProfile?.();
+        };
+        if(!member.avatar_path){element.src='logo.webp';avatarURLs.delete(member.id);notify();return;}
         const cached=avatarURLs.get(member.id);
-        if(!force&&cached?.path===member.avatar_path&&cached.until>Date.now()) {if(element.src!==cached.url)element.src=cached.url;return;}
+        if(!force&&cached?.path===member.avatar_path&&cached.until>Date.now()) {if(element.src!==cached.url)element.src=cached.url;notify(cached.url);return;}
         const {data}=await db.storage.from('wabbie-avatars').createSignedUrl(member.avatar_path,3600);
         if(!data||currentUser?.id!==uid||request!==avatarRequest)return;
-        const image=new Image();image.onload=()=>{if(currentUser?.id!==uid||request!==avatarRequest)return;avatarURLs.set(member.id,{path:member.avatar_path,url:data.signedUrl,until:Date.now()+3000000});element.src=data.signedUrl;};image.src=data.signedUrl;
+        const image=new Image();
+        if(member.id===friendId){
+            image.crossOrigin='anonymous';
+            image.onerror=()=>{
+                if(currentUser?.id!==uid||request!==avatarRequest)return;
+                // Keep the chat avatar usable even if a storage response blocks canvas access.
+                image.onerror=null;
+                image.removeAttribute('crossorigin');
+                image.src=data.signedUrl;
+            };
+        }
+        image.onload=()=>{
+            if(currentUser?.id!==uid||request!==avatarRequest)return;
+            avatarURLs.set(member.id,{path:member.avatar_path,url:data.signedUrl,until:Date.now()+3000000});
+            element.src=data.signedUrl;
+            notify(data.signedUrl,image);
+        };
+        image.src=data.signedUrl;
     }));
 }
 
