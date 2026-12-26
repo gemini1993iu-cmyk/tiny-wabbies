@@ -48,24 +48,41 @@ function keys() {
   }
   return vapidPromise;
 }
-const descriptions: Record<string, string> = {
-  message: "You have a new message.",
-  status: "A Wabby posted a new status.",
-  call: "You have an incoming Wabby call.",
-  ai: "Wr Wabby replied in the shared chat.",
-  test: "Device-wide notifications are working.",
-};
-async function send(sub: Subscription, kind: string, id: string, expiry: number) {
+type Preview = { title: string; body: string; sender?: string; recipient?: string };
+function snippet(value: string | null, limit=360) {
+  const chars = Array.from((value || "").trim().replace(/\s+/gu," "));
+  return chars.length > limit ? chars.slice(0,limit-1).join("") + "…" : chars.join("");
+}
+function messagePreview(m: {content?:string;file_name?:string;media_type?:string}) {
+  const text=snippet(m.content || "");
+  if (text) return text;
+  const name=snippet(m.file_name || "",120);
+  if (/^TW-Sticker-/i.test(name)) return "Sticker";
+  if (/^TW-GIF-/i.test(name) || /\.gif$/i.test(name)) return "GIF";
+  if (m.media_type==="image") return "Photo";
+  if (m.media_type==="video") return "Video";
+  if (m.media_type==="audio") return /voice|^TW-VN/i.test(name) ? "Voice message" : name || "Audio";
+  return name || "Attachment";
+}
+async function send(sub: Subscription, kind: string, id: string, expiry: number, preview: Preview) {
   const pair = await keys();
   const ttl = Math.min(86400, Math.floor((expiry - Date.now()) / 1000));
   if (ttl <= 0) return;
-  await webpush.sendNotification(subscription(sub), JSON.stringify({
-    title: kind === "ai" ? "Wr Wabby" : "Tiny Wabbies",
-    body: descriptions[kind], kind, id, expiresAt: expiry,
-  }), {
+  const payload = JSON.stringify({ ...preview, kind, id, expiresAt:expiry });
+  const details = webpush.generateRequestDetails(subscription(sub),payload,{
     vapidDetails: { subject: "https://gemini1993iu-cmyk.github.io/tiny-wabbies/", ...pair },
-    TTL: ttl, urgency: kind === "call" || kind === "message" ? "high" : "normal", timeout: 6000,
+    TTL: ttl, urgency: kind==="status" ? "normal" : "high",
+    topic: id.replace(/-/g,"").slice(0,32),
   });
+  // Use the Edge runtime's HTTP client with the encrypted payload produced by web-push.
+  const headers=new Headers(details.headers as Record<string,string>);
+  headers.delete("content-length");
+  const response=await fetch(details.endpoint,{
+    method:"POST", headers, body:new Uint8Array(details.body), redirect:"error",
+    signal:AbortSignal.timeout(10000),
+  });
+  await response.body?.cancel().catch(()=>{});
+  if (!response.ok) throw Object.assign(new Error("Push service rejected delivery"),{statusCode:response.status});
 }
 type Job = {
   job_id: string; lease_id: string; device_id: string; recipient: string;
@@ -80,24 +97,37 @@ async function deliver(job: Job) {
     const device = checked(await db.from("tw_push_devices").select("subscription,user_id")
       .eq("id",job.device_id).eq("user_id",job.recipient).maybeSingle());
     if (!device || Date.parse(job.expires_at) <= Date.now()) return await finish(job);
+    let preview: Preview;
     if (job.kind === "call") {
-      const call = checked(await db.from("wabbie_calls").select("state,expires_at")
+      const call = checked(await db.from("wabbie_calls").select("caller,state,expires_at")
         .eq("id",job.source_id).eq("callee",job.recipient).maybeSingle());
-      if (!call || call.state !== "ringing" || Date.parse(call.expires_at) <= Date.now()) return await finish(job);
+      if (!call?.caller || call.caller===job.recipient || call.state!=="ringing" ||
+        Date.parse(call.expires_at)<=Date.now()) return await finish(job);
+      preview={title:"Tiny Wabbies",body:"You have an incoming Wabby call.",sender:call.caller};
     } else if (job.kind === "message") {
-      const message = checked(await db.from("messages").select("id,deleted_at")
+      const message = checked(await db.from("messages")
+        .select("sender_id,content,media_type,file_name,deleted_at,seen_at")
         .eq("id",job.source_id).maybeSingle());
-      if (!message || message.deleted_at) return await finish(job);
+      if (!message?.sender_id || message.sender_id===job.recipient ||
+        message.deleted_at || message.seen_at) return await finish(job);
+      const member=checked(await db.from("members").select("display_name").eq("id",message.sender_id).maybeSingle());
+      preview={title:snippet(member?.display_name,64)||"Tiny Wabbies",body:messagePreview(message),sender:message.sender_id};
     } else if (job.kind === "status") {
-      const status = checked(await db.from("wabbie_status").select("id,expires_at")
+      const status = checked(await db.from("wabbie_status").select("user_id,expires_at")
         .eq("id",job.source_id).maybeSingle());
-      if (!status || Date.parse(status.expires_at) <= Date.now()) return await finish(job);
+      if (!status?.user_id || status.user_id===job.recipient ||
+        Date.parse(status.expires_at)<=Date.now()) return await finish(job);
+      preview={title:"Tiny Wabbies",body:"A Wabby posted a new status.",sender:status.user_id};
     } else if (job.kind === "ai") {
-      const turn = checked(await db.from("wr_turns").select("id,scope")
-        .eq("id",job.source_id).maybeSingle());
-      if (!turn || turn.scope !== "shared") return await finish(job);
-    }
-    await send(device.subscription,job.kind,job.source_id,Date.parse(job.expires_at));
+      const turn = checked(await db.from("wr_turns").select("uid,answer")
+        .eq("id",job.source_id).eq("scope","shared").maybeSingle());
+      if (!turn?.uid || turn.uid===job.recipient) return await finish(job);
+      const read=checked(await db.from("tw_push_wr_seen").select("turn_id")
+        .eq("user_id",job.recipient).eq("turn_id",job.source_id).maybeSingle());
+      if(read) return await finish(job);
+      preview={title:"Wr Wabby",body:snippet(turn.answer)||"New shared reply",sender:turn.uid};
+    } else return await finish(job);
+    await send(device.subscription,job.kind,job.source_id,Date.parse(job.expires_at),{...preview,recipient:job.recipient});
     await finish(job);
   } catch (e) {
     const code = Number((e as {statusCode?: number})?.statusCode);
@@ -145,14 +175,19 @@ Deno.serve(async req => {
     const e = endpoint(body.endpoint);
     const device = checked(await db.from("tw_push_devices").select("id,subscription")
       .eq("endpoint",e).eq("user_id",uid).maybeSingle());
-    if (body.action === "status") return json({enabled:!!device});
+    if (body.action === "status") {
+      const k=body.subscription?.keys;
+      return json({enabled:!!device,renew:!!device && !!k &&
+        (device.subscription.keys.auth!==k.auth || device.subscription.keys.p256dh!==k.p256dh)});
+    }
     if (body.action === "disable") {
       if (device) checked(await db.from("tw_push_devices").delete().eq("id",device.id).eq("user_id",uid));
       return json({enabled:false});
     }
     if (body.action === "test") {
       if (!device) return json({error:"Enable notifications first"},409);
-      await send(device.subscription,"test",crypto.randomUUID(),Date.now()+60000);
+      await send(device.subscription,"test",crypto.randomUUID(),Date.now()+60000,
+        {title:"Tiny Wabbies",body:"Device notifications are working.",recipient:uid});
       return json({accepted:true});
     }
     return json({error:"Unknown action"},400);

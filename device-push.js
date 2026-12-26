@@ -13,12 +13,13 @@
   const dialog = E('dialog',null,'tw118-dialog settings120 tw304-push');
   dialog.setAttribute('aria-label','Device notifications');
   const header=E('header'); header.append(E('h2','Device notifications'),B('Close',()=>dialog.close()));
-  const desc=E('p','Receive alerts from Tiny Wabbies when the chat is closed or your screen is locked.');
+  const desc=E('p','Message previews show the sender and message text, including on your lock screen when your device allows it.');
   const status=E('p','Checking this device…','tw304-state'); status.setAttribute('role','status');
   const enable=B('Enable notifications',()=>void turnOn());
   const disable=B('Disable on this device',()=>void turnOff());
   const test=B('Send test notification',()=>void sendTest());
-  const actions=E('div',null,'tw304-push-actions'); actions.append(enable,disable,test);
+  const reconnect=B('Reconnect this device',()=>void turnOn(true));
+  const actions=E('div',null,'tw304-push-actions'); actions.append(enable,test,reconnect,disable);
   dialog.append(header,desc,status,actions,E('p','Each device needs permission once. On iPhone or iPad, install Tiny Wabbies to the Home Screen first. Your browser and operating system must allow notifications.','tw304-note'));
   document.body.append(dialog);
   const prefs=$('iris-dialog');
@@ -31,6 +32,7 @@
     enable.hidden=enabled; disable.hidden=!enabled && !opted(currentUser?.id);
     enable.disabled=busy||!supported()||Notification.permission==='denied'||!publicKey;
     disable.disabled=busy; test.hidden=!enabled; test.disabled=busy;
+    reconnect.hidden=!enabled; reconnect.disabled=busy||!publicKey;
   }
   async function invoke(action,body={}){
     const uid=currentUser?.id;
@@ -48,7 +50,7 @@
   async function worker(){
     if(!supported()) throw new Error('Web Push is not supported on this device.');
     if(!registration){
-      await navigator.serviceWorker.register('./sw.js');
+      await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
       registration=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Notification service worker is not ready. Reload Tiny Wabbies.')),10000))]);
     }
     return registration;
@@ -76,19 +78,142 @@
     if(Notification.permission==='denied')return 'Notifications are blocked. Allow them in your browser or device settings and reopen Tiny Wabbies.';
     return '';
   }
+  // Keep notification state in the same service worker used for closed-tab delivery.
+  const cleared=new Set(), wrReported=new Set(), fallbacks=new Map();
+  let lastUid='',reconciling=false,lastReconcile=0;
+  const optedHere=()=>currentUser && opted(currentUser.id) && window.Notification?.permission==='granted';
+  async function postWorker(message){
+    if(!navigator.serviceWorker)return;
+    try{
+      const sw=navigator.serviceWorker.controller || (registration||await navigator.serviceWorker.ready).active;
+      if(message.uid && message.uid!==currentUser?.id)return;
+      if(message.type==='tw-push-local'&&(!optedHere()||message.recipient!==currentUser.id))return;
+      sw?.postMessage(message);
+    }catch{}
+  }
+  function clearAlerts(message=[],ai=[]){
+    const uid=currentUser?.id;
+    if(!uid)return;
+    const unseen=(kind,ids)=>ids.filter(id=>{
+      if(!id)return false;
+      const key=kind+':'+id;
+      clearTimeout(fallbacks.get(key));fallbacks.delete(key);
+      if(cleared.has(key))return false;
+      cleared.add(key);
+      if(cleared.size>3000)cleared.delete(cleared.values().next().value);
+      return true;
+    });
+    const m=unseen('message',message),w=unseen('ai',ai);
+    if(m.length||w.length)void postWorker({type:'tw-push-seen',uid,message:m,ai:w});
+  }
+  window.twPushSeen=clearAlerts;
+  window.twPushVisible=(ids,answers)=>{
+    const uid=currentUser?.id;
+    if(!uid)return;
+    const turns=answers.filter(t=>t.id&&Date.parse(t.date)>Date.now()-86400000).map(t=>t.id);
+    clearAlerts(ids,turns);
+    const fresh=turns.filter(id=>!wrReported.has(id));
+    if(!fresh.length)return;
+    fresh.forEach(id=>wrReported.add(id));
+    void (async()=>{
+      try{const {error}=await db.rpc('tw_push_seen_wr',{ids:fresh});if(error)throw error;}
+      catch{if(uid===currentUser?.id)fresh.forEach(id=>wrReported.delete(id));}
+    })();
+  };
+  // Reconcile existing OS alerts after sleep/reconnect, including messages older than the loaded page.
+  async function reconcile(){
+    const uid=currentUser?.id;
+    if(!uid||!navigator.serviceWorker||reconciling||Date.now()-lastReconcile<2500)return;
+    reconciling=true;lastReconcile=Date.now();
+    try{
+      const reg=registration||await navigator.serviceWorker.getRegistration();
+      if(!reg?.getNotifications)return;
+      const displayed=await reg.getNotifications();
+      const ids=kind=>displayed.filter(n=>n.data?.kind===kind&&(!n.data.recipient||n.data.recipient===uid))
+        .map(n=>n.data.id).filter(id=>/^[0-9a-f-]{36}$/i.test(id));
+      for(const kind of ['message','ai']){
+        const all=ids(kind);
+        for(let i=0;i<all.length;i+=80){
+          const chunk=all.slice(i,i+80);
+          if(currentUser?.id!==uid)return;
+          const result=kind==='ai'?
+            await db.from('tw_push_wr_seen').select('turn_id').eq('user_id',uid).in('turn_id',chunk):
+            await db.from('messages').select('id,sender_id,seen_at,deleted_at').in('id',chunk);
+          if(result.error||currentUser?.id!==uid)continue;
+          const pending=new Set(result.data.filter(m=>!m.seen_at&&!m.deleted_at&&m.sender_id!==uid).map(m=>m.id));
+          const closed=kind==='ai'?result.data.map(m=>m.turn_id):chunk.filter(id=>!pending.has(id));
+          if(closed.length){
+            for(const n of displayed)if(n.data?.kind===kind&&closed.includes(n.data.id))n.close();
+            if(kind==='ai')clearAlerts([],closed);else clearAlerts(closed);
+          }
+        }
+      }
+    }catch{}finally{reconciling=false;}
+  }
+  window.twPushRows=rows=>{
+    clearAlerts(rows.filter(m=>m.seen_at||m.deleted_at).map(m=>m.id));
+  };
+  window.twPushChange=payload=>{
+    const m=payload.new,uid=currentUser?.id;
+    if(payload.eventType==='DELETE'){clearAlerts([payload.old?.id]);return;}
+    if(!m?.id||!uid)return;
+    if(m.seen_at||m.deleted_at||m.sender_id===uid){clearAlerts([m.id]);return;}
+    if(payload.eventType!=='INSERT'||!optedHere()||!m.sender_id||m.sender_id!==friendId)return;
+    const key='message:'+m.id;
+    if(cleared.has(key)||fallbacks.has(key))return;
+    // If the push never reaches a desktop browser, use the authenticated live insert.
+    // All tabs use one worker and one message tag. No alerts are replayed from history.
+    fallbacks.set(key,setTimeout(()=>{
+      fallbacks.delete(key);
+      const updated=messageMap.get(m.id)||m;
+      if(currentUser?.id!==uid||!optedHere()||updated.sender_id!==friendId||
+        updated.deleted_at||updated.seen_at||cleared.has(key))return;
+      void postWorker({type:'tw-push-local',kind:'message',recipient:uid,sender:m.sender_id,
+        title:$('friend-name').textContent||'Tiny Wabbies',id:m.id,content:updated.content,
+        file_name:updated.file_name,media_type:updated.media_type,expiresAt:Date.now()+86400000});
+    },1400));
+  };
+  function ownerChanged(uid){
+    if(lastUid===uid)return;
+    lastUid=uid;
+    for(const timer of fallbacks.values())clearTimeout(timer);
+    fallbacks.clear();cleared.clear();wrReported.clear();lastReconcile=0;
+    void postWorker({type:'tw-push-owner',uid:uid||null});
+    if(uid)void reconcile();
+  }
+  navigator.serviceWorker?.addEventListener('controllerchange',()=>{
+    if(!currentUser)return;
+    const uid=currentUser.id;
+    void postWorker({type:'tw-push-owner',uid});
+    const state={type:'tw-push-seen',uid,message:[],ai:[]};
+    for(const key of cleared){const [kind,id]=key.split(':');state[kind].push(id);}
+    if(cleared.size)void postWorker(state);
+    lastReconcile=0;void reconcile();
+  });
+  window.addEventListener('focus',()=>void reconcile());
+  window.addEventListener('online',()=>void reconcile());
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void reconcile();});
+
   async function refresh({repair=false}={}){
     if(busy||!currentUser)return;
     const id=++stateRequest,uid=currentUser.id,reason=blocked();
     if(reason){if(dialog.open)paint(reason,false);return;}
     try{
       await prepare();
-      const sub=await registration.pushManager.getSubscription();
+      let sub=await registration.pushManager.getSubscription();
       let enabled=false;
-      if(sub&&Notification.permission==='granted'){
-        const result=await invoke('status',{endpoint:sub.endpoint});
-        enabled=!!result.enabled;
-        if(!enabled&&repair&&opted(uid)){
-          enabled=!!(await invoke('register',{subscription:sub.toJSON()})).enabled;
+      if(Notification.permission==='granted'){
+        if(id!==stateRequest||currentUser?.id!==uid)return;
+        if(!sub&&repair&&opted(uid)){
+          sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:toBytes(publicKey)});
+        }
+        if(sub){
+          const result=await invoke('status',{endpoint:sub.endpoint,subscription:sub.toJSON()});
+          enabled=!!result.enabled;
+          if(id!==stateRequest||currentUser?.id!==uid)return;
+          if(result.renew||(!enabled&&repair&&opted(uid))){
+            enabled=!!(await invoke('register',{subscription:sub.toJSON()})).enabled;
+          }
         }
       }
       if(id!==stateRequest||currentUser?.id!==uid)return;
@@ -104,12 +229,12 @@
     paint('Checking this device…',false); await refresh();
   }
   window.twPushSettings=open;
-  async function turnOn(){
+  async function turnOn(renew=false){
     const uid=currentUser?.id;
     if(!uid||busy)return;
     const reason=blocked(); if(reason)return paint(reason,false);
     if(!registration||!publicKey)return paint('Check the notification service and try again.',false);
-    busy=true; ++stateRequest; paint('Enabling notifications…',false);
+    busy=true; ++stateRequest; paint(renew?'Reconnecting notifications…':'Enabling notifications…',false);
     try{
       // Permission must originate from this click, not from a timer or background tab.
       const permission=Notification.permission==='granted'?'granted':await Notification.requestPermission();
@@ -118,9 +243,14 @@
       let sub=await registration.pushManager.getSubscription();
       const appKey=toBytes(publicKey);
       const existing=sub?.options?.applicationServerKey;
-      if(existing&&new Uint8Array(existing).some((v,i)=>v!==appKey[i])){
-        await sub.unsubscribe(); sub=null;
+      if(sub&&(renew||(existing&&new Uint8Array(existing).some((v,i)=>v!==appKey[i])))){
+        const priorEndpoint=sub.endpoint;
+        if(!await sub.unsubscribe())throw new Error('Could not renew notifications. Reload and try again.');
+        sub=null;
+        if(currentUser?.id!==uid)throw new Error('Account changed.');
+        await invoke('disable',{endpoint:priorEndpoint}).catch(()=>{});
       }
+      if(currentUser?.id!==uid)throw new Error('Account changed.');
       if(!sub)sub=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:appKey});
       if(currentUser?.id!==uid){await sub.unsubscribe();throw new Error('Account changed.');}
       const result=await invoke('register',{subscription:sub.toJSON()});
@@ -156,7 +286,7 @@
     if(busy)return; busy=true; paint('Sending a test notification…',true);
     try{
       const sub=await registration?.pushManager.getSubscription();
-      if(!sub)throw new Error('Subscription expired. Enable notifications again.');
+      if(!sub)throw new Error('Subscription expired. Select Reconnect this device.');
       const r=await invoke('test',{endpoint:sub.endpoint});
       if(!r.accepted)throw new Error('Push service did not accept the test.');
       paint('Test accepted by the push service. Check your device notifications.',true);
@@ -164,19 +294,19 @@
     finally{busy=false;paint(status.textContent,active);}
   }
   window.twPushSignOut=async()=>{try{await removeDevice();}catch(e){console.warn('Push sign-out cleanup',e.message);} };
-  window.twPushClose=()=>{if(!currentUser)return; if(opted(currentUser.id))void removeDevice({remote:false}).catch(()=>{}); remember(currentUser.id,false); if(dialog.open)dialog.close(); active=false; publicKey=null; preparedUid=''; ++stateRequest;};
+  window.twPushClose=()=>{if(!currentUser)return;ownerChanged(''); if(opted(currentUser.id))void removeDevice({remote:false}).catch(()=>{}); remember(currentUser.id,false); if(dialog.open)dialog.close(); active=false; publicKey=null; preparedUid=''; ++stateRequest;};
 
   let owner='';
   function sync(){
     const uid=currentUser?.id||'';
     if(uid===owner)return;
-    owner=uid; active=false; publicKey=null; preparedUid=''; ++stateRequest;
-    if(uid&&opted(uid))void refresh({repair:true});
+    owner=uid; ownerChanged(uid); active=false; publicKey=null; preparedUid=''; ++stateRequest;
+    if(uid&&(opted(uid)||window.Notification?.permission==='granted'))void refresh({repair:true});
   }
   setInterval(sync,1500); sync();
   window.addEventListener('online',()=>void refresh({repair:true}));
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&currentUser&&opted(currentUser.id))void refresh({repair:true});});
-  // Notification clicks reuse the app. No content or external URL is passed through the push service.
+  // Notification clicks pass only the event kind and ID to the app.
   let pending=null;
   function capture(data){
     if(!data||!['message','status','call','ai','test'].includes(data.kind))return;
@@ -188,8 +318,13 @@
     const item=pending;pending=null;
     if(item.kind==='status')return window.tw116Status?.();
     if(item.kind==='call')return window.tw194Calls?.();
+    if(item.kind==='ai'&&/^[0-9a-f-]{36}$/i.test(item.id||'')){
+      await loadMessages();
+      const bubble=$('messages').querySelector('article[data-wr-id="'+item.id+'"]');
+      if(bubble){bubble.scrollIntoView({block:'center'});requestAnimationFrame(markVisible);}
+    }
     if(item.kind==='message'&&/^[0-9a-f-]{36}$/i.test(item.id||'')){
-      try{await w6Jump(item.id);}catch{}
+      try{await w6Jump(item.id);requestAnimationFrame(markVisible);}catch{}
     }
   }
   navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='tw-push-open')capture(e.data);});

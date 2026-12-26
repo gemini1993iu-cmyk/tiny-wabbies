@@ -194,6 +194,7 @@ async function tw118Load() {
 
     }
 
+    window.twPushRows?.(data);
     await renderMessages();
     if($('chat-error').textContent.startsWith('Could not load messages'))$('chat-error').textContent='';
     const social=Promise.allSettled([loadSocial(),w6Sync()]);
@@ -233,10 +234,17 @@ async function subscribeToMessages() {
                     return;
                 }
 
+                window.twPushChange?.(payload);
                 loadMessages();
 
             }
         )
+        .on("postgres_changes", {
+            event: "INSERT", schema: "public", table: "tw_push_wr_seen", filter: "user_id=eq."+currentUser.id
+        }, payload => {
+            if (version===sessionVersion && payload.new?.user_id===currentUser?.id)
+                window.twPushSeen?.([], [payload.new.turn_id]);
+        })
         .subscribe(status => {
 
             if (version !== sessionVersion) {
@@ -590,6 +598,7 @@ const oldDays=new Map([...container.querySelectorAll('.date-divider')].map(n=>[d
 for(let i=0;i<desired.length;i++){const n=desired[i];if(!n.matches('article.message[data-message-id],article.wr-shared[data-wr-id]'))continue;let row=n.parentElement?.classList.contains('tw-avatar-row')?n.parentElement:null;if(!row){row=document.createElement('div');row.className='tw-avatar-row '+(n.classList.contains('sent')?'sent-row':'received-row');const img=n.querySelector(':scope > .tw-message-avatar')||document.createElement('img');img.className='tw-message-avatar';img.alt='';img.src=n.dataset.wrId?'wr-portrait.svg':$(n.classList.contains('sent')?'my-avatar':'friend-avatar')?.src||'logo.webp';row.append(img,n)}if(n.dataset.wrId)row.dataset.wrId=n.dataset.wrId;desired[i]=row}let previousAvatarSender=null;for(const row of desired){if(!row.classList.contains('tw-avatar-row')){previousAvatarSender=null;continue}const article=row.querySelector('article');const sender=article?.dataset.wrId?'wr-wabby':messageMap.get(article?.dataset.messageId)?.sender_id;row.classList.toggle('tw-avatar-continuation',!!sender&&sender===previousAvatarSender);previousAvatarSender=sender||null} const typingTail=window.twTypingTail?.();if(typingTail)desired.push(typingTail);const keep=new Set(desired);for(const n of [...container.children])if(!keep.has(n))n.remove();for(let i=0;i<desired.length;i++){if(container.children[i]!==desired[i])container.insertBefore(desired[i],container.children[i]||null);}const desiredSet=new Set(desired);for(const n of [...container.children])if(!desiredSet.has(n)&&!(n.classList.contains('tw99-outbox')&&!messageMap.has(n.dataset.outboxId)))n.remove();
 
     renderSignature = signature;
+    requestAnimationFrame(markVisible);
     const first=tw263Owner!==userId;tw263Owner=userId;
     const appended=newIds.length>0&&!existingIds.includes(newIds[newIds.length-1]);
     if (first || nearBottom) {
@@ -876,8 +885,43 @@ document.addEventListener('click',e=>{if(activePopup&&!activePopup.contains(e.ta
 async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
 async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
 async function refreshActivity(){if(!currentUser||document.hidden)return;if(!window.tw118Pref?.("presenceOff"))await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');if(!el)continue;const active=m.last_active&&Date.now()-Date.parse(m.last_active)<16000;el.textContent=active?'Active now':m.last_active?'Last active '+formatLastActive(m.last_active):'Last active unknown';el.classList.toggle('tw-online',!!active);}}
-let marking=false;async function markVisible(){if(window.tw118Pref?.("receiptsOff")||marking||!currentUser||document.hidden||!document.hasFocus())return;const box=$('messages').getBoundingClientRect();const ids=[...$('messages').querySelectorAll('.received[data-message-id]')].filter(el=>{const r=el.getBoundingClientRect();return r.bottom>box.top&&r.top<box.bottom&&!messageMap.get(el.dataset.messageId)?.seen_at;}).map(el=>el.dataset.messageId);if(!ids.length)return;marking=true;try{const result=await db.rpc('wabbie_seen',{ids});if(!result.error){const now=new Date().toISOString();for(const id of ids){const m=messageMap.get(id);if(m&&!m.seen_at)m.seen_at=now;}renderSignature='';await renderMessages();}else console.warn('Read receipt',result.error);}finally{marking=false;}}
-$('messages').addEventListener('scroll',markVisible);window.addEventListener('focus',()=>{refreshActivity();markVisible();});
+let marking=false,markAgain=false;
+async function markVisible(){
+    if(window.tw118Pref?.("receiptsOff")||!currentUser||document.hidden||!document.hasFocus()||
+        $('chat-screen').hidden||document.querySelector('dialog[open]'))return;
+    const list=$('messages'),box=list.getBoundingClientRect(),uid=currentUser.id;
+    const visible=el=>{
+        const r=el.getBoundingClientRect();
+        return r.width>0&&r.height>0&&r.bottom>box.top&&r.top<box.bottom&&r.right>box.left&&r.left<box.right;
+    };
+    const ids=[...list.querySelectorAll('article.received[data-message-id]')].filter(el=>{
+        const m=messageMap.get(el.dataset.messageId);
+        return m&&m.sender_id!==uid&&!m.seen_at&&!m.deleted_at&&visible(el);
+    }).map(el=>el.dataset.messageId);
+    const answers=[...list.querySelectorAll('article.wr-shared[data-wr-id]')].filter(visible)
+        .map(el=>({id:el.dataset.wrId,date:el.dataset.wrDate}));
+    // Close only alerts for bubbles the recipient can actually see, even on a slow network.
+    window.twPushVisible?.(ids,answers);
+    if(!ids.length)return;
+    if(marking){markAgain=true;return;}
+    marking=true;
+    try{
+        const result=await db.rpc('wabbie_seen',{ids});
+        if(currentUser?.id!==uid)return;
+        if(!result.error){
+            const now=new Date().toISOString();
+            for(const id of ids){const m=messageMap.get(id);if(m&&!m.seen_at)m.seen_at=now;}
+            renderSignature='';await renderMessages();
+        }else console.warn('Read receipt',result.error);
+    }finally{
+        marking=false;
+        if(markAgain){markAgain=false;requestAnimationFrame(markVisible);}
+    }
+}
+$('messages').addEventListener('scroll',markVisible);
+window.addEventListener('focus',()=>{refreshActivity();markVisible();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)requestAnimationFrame(markVisible);});
+document.addEventListener('close',()=>requestAnimationFrame(markVisible),true);
 initialise();
 
 // V6: conversation library, replies, shared pin and private bookmarks.

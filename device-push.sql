@@ -98,23 +98,25 @@ begin
   case event_kind
     when 'message' then
       actor:=(row_data->>'sender_id')::uuid;
-      if row_data->>'deleted_at' is not null then return new; end if;
+      if row_data->>'deleted_at' is not null or row_data->>'seen_at' is not null then return new; end if;
     when 'status' then
       actor:=(row_data->>'user_id')::uuid;
       expiry:=least(expiry,(row_data->>'expires_at')::timestamptz);
     when 'call' then
       if row_data->>'state'<>'ringing' then return new; end if;
+      actor:=(row_data->>'caller')::uuid;
       target:=(row_data->>'callee')::uuid;
+      if target is null then return new; end if;
       expiry:=(row_data->>'expires_at')::timestamptz;
     when 'ai' then
       if row_data->>'scope' is distinct from 'shared' then return new; end if;
-      -- Shared Wr Wabby answers are visible to both members.
+      actor:=(row_data->>'uid')::uuid; -- The member who requested this shared reply.
     else return new;
   end case;
-  if expiry<=now() then return new; end if;
+  if actor is null or expiry<=now() then return new; end if;
   insert into public.tw_push_jobs(device_id,recipient,kind,source_id,expires_at)
     select d.id,d.user_id,event_kind,item,expiry from public.tw_push_devices d
-    where (target is null or d.user_id=target) and (actor is null or d.user_id<>actor)
+    where (target is null or d.user_id=target) and d.user_id<>actor
     on conflict(device_id,kind,source_id) do nothing;
   begin
     perform public.tw_push_wake();
@@ -126,6 +128,38 @@ exception when others then
   raise warning 'Tiny Wabbies push enqueue failed: %',sqlstate;
   return new;
 end $$;
+-- Shared answers are separate from messages and need per-member read state.
+create table if not exists public.tw_push_wr_seen (
+  user_id uuid not null references public.members(id) on delete cascade,
+  turn_id uuid not null,
+  seen_at timestamptz not null default now(),
+  primary key (user_id,turn_id)
+);
+alter table public.tw_push_wr_seen enable row level security;
+revoke all on public.tw_push_wr_seen from public,anon,authenticated;
+grant select on public.tw_push_wr_seen to authenticated,service_role;
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname='public' and tablename='tw_push_wr_seen' and policyname='own push reads') then
+    create policy "own push reads" on public.tw_push_wr_seen for select to authenticated using (user_id=(select auth.uid()));
+  end if;
+  if exists(select 1 from pg_publication where pubname='supabase_realtime' and not puballtables)
+     and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='tw_push_wr_seen') then
+    alter publication supabase_realtime add table public.tw_push_wr_seen;
+  end if;
+end $$;
+create or replace function public.tw_push_seen_wr(ids uuid[])
+returns void language plpgsql security definer set search_path='' as $$
+begin
+  if auth.uid() is null or not exists(select 1 from public.members where id=auth.uid()) then return; end if;
+  insert into public.tw_push_wr_seen(user_id,turn_id)
+    select auth.uid(),t.id from public.wr_turns t where t.id=any(ids[1:100])
+      and t.scope='shared' and t.uid<>auth.uid() and t.created_at>now()-interval '1 day'
+    on conflict do nothing;
+end $$;
+revoke all on function public.tw_push_seen_wr(uuid[]) from public,anon;
+grant execute on function public.tw_push_seen_wr(uuid[]) to authenticated;
+
 revoke all on function public.tw_push_authorize(text),public.tw_push_vapid(text,text),
   public.tw_push_claim(),public.tw_push_wake(),public.tw_push_enqueue() from public,anon,authenticated;
 grant execute on function public.tw_push_authorize(text),public.tw_push_vapid(text,text),public.tw_push_claim() to service_role;
@@ -145,6 +179,7 @@ begin
 end $$;
 -- Instant wake on insert, with a once-per-minute retry sweep only when there is work.
 select cron.schedule('tw-device-push-retry','* * * * *',$job$
+  delete from public.tw_push_wr_seen where seen_at<now()-interval '2 days';
   delete from public.tw_push_jobs where expires_at<=now() or (attempts>=8 and next_attempt<=now());
   select public.tw_push_wake();
 $job$);

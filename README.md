@@ -225,7 +225,7 @@ ICE candidate pool, longer gathering, reject empty candidate SDP, observe ICE an
 Deploy supabase/functions/wabbie-turn/index.ts as wabbie-turn in existing Supabase project. Secrets TURN_KEY_ID and TURN_KEY_API_TOKEN. Function validates authenticated member and issues 24h credentials; both peers fetch before constructing RTCPeerConnection. Direct routes preferred, relay available. No SQL changes. JS syntax checked; backend deployment and live calls not verified.
 
 
-## Build 304 — Device notifications
+## Build 305 — Device notifications
 
-Web Push replaces open-tab polling notifications. The existing service worker handles encrypted Web Push and notification clicks; each browser profile or installed PWA opts in from Settings → Device notifications. Messages, statuses, incoming calls, and shared Wr Wabby replies use database-triggered jobs, independent of the sender/recipient page. Private AI turns are excluded. Lock-screen previews are generic. See [DEVICE-PUSH-SETUP.md](DEVICE-PUSH-SETUP.md) for the one-time Supabase deployment and real-device test.
+Web Push replaces open-tab polling notifications. The existing service worker handles encrypted Web Push and notification clicks; each browser profile or installed PWA opts in from Settings → Device notifications. Messages, statuses, incoming calls, and shared Wr Wabby replies use database-triggered jobs, independent of the sender/recipient page. Private AI turns and the sender's own devices are excluded. Incoming notifications show message previews. A focused chat clears the matching alert on read, and other open sessions sync read receipts. A Realtime fallback covers incoming messages when Web Push misses an open desktop browser. See [DEVICE-PUSH-SETUP.md](DEVICE-PUSH-SETUP.md) for the one-time Supabase deployment and real-device test.
 

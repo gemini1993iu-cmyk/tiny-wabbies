@@ -1,4 +1,4 @@
-# Tiny Wabbies — device-wide notifications (build 304)
+# Tiny Wabbies — device-wide notifications (build 305)
 
 ## Activate the backend once
 
@@ -23,8 +23,14 @@ GitHub Pages serves the web app but cannot itself send Web Push after the page i
 
 ## Behavior and limitations
 
-Only generic notification text is sent through Web Push: no message body or private Wr Wabby prompt/answer is exposed on the lock screen. Database triggers run after the insert transaction commits; a retry sweep processes pending jobs when a push provider or Edge Function is briefly unavailable. Stale subscriptions are removed after provider 404/410 responses. Browser/OS permission, supported push service, internet, battery/background settings and Supabase availability still apply. Android Chrome/Edge, Firefox and supported desktop browsers use Web Push; iOS/iPadOS requires a Home Screen installation. A fully stopped browser/background service or powered-off device cannot be guaranteed to deliver immediately; delivery timing is controlled by the OS/push provider. Web Push is not an always-running native telephone service.
+Notifications include the sender and an encrypted preview of up to 360 characters. The OS can show the preview on the lock screen. Attachments use the caption, file name or media type. Only shared Wr Wabby answers are eligible. Devices belonging to the sender or the person who requested the shared reply are excluded.
+
+The alert for a message closes when its bubble becomes visible in a focused chat. The app also closes matching alerts when another connected client marks a message seen. A suspended or closed client can catch up on its next sync. The service worker keeps short-lived identifiers for read and displayed alerts to avoid replaying them. It does not cache the text of previews.
+
+Desktop browsers with an open page have a Supabase Realtime fallback for incoming messages. This uses the same notification identifiers as the push path. If an existing registration is stale, select **Settings → Device notifications → Reconnect this device** to replace just that browser's subscription. Check that the OS allows browser notifications and banners.
+
+Database triggers enqueue notifications on insert. A retry sweep processes pending jobs when a push provider or Edge Function is briefly unavailable. Stale subscriptions are removed after provider 404/410 responses. Browser/OS permission, supported push service, internet, battery/background settings and Supabase availability still apply. Android Chrome/Edge, Firefox and supported desktop browsers use Web Push; iOS/iPadOS requires a Home Screen installation. A fully stopped browser/background service or powered-off device cannot be guaranteed to deliver immediately; delivery timing is controlled by the OS/push provider. Web Push is not an always-running native telephone service.
 
 If the page reports that the push service is unavailable, first check that the SQL migration completed and the Edge Function is deployed with the exact slug above. If calls do not alert, check the ringing expiry and that the optional call table was present when the migration was run.
 
-Do not publish subscription endpoints, Vault keys, or service-role credentials. All private data is retained by Supabase; the browser never receives the VAPID private key.
+Do not publish subscription endpoints, Vault keys, or service-role credentials. The VAPID private key stays on the server.
