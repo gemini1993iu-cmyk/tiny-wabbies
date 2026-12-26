@@ -225,6 +225,12 @@ ICE candidate pool, longer gathering, reject empty candidate SDP, observe ICE an
 Deploy supabase/functions/wabbie-turn/index.ts as wabbie-turn in existing Supabase project. Secrets TURN_KEY_ID and TURN_KEY_API_TOKEN. Function validates authenticated member and issues 24h credentials; both peers fetch before constructing RTCPeerConnection. Direct routes preferred, relay available. No SQL changes. JS syntax checked; backend deployment and live calls not verified.
 
 
+## Build 307 — Wr Wabby mentions and voice
+
+Type `@` in chat or a photo caption. Tap Wr Wabby or press Tab to complete the name. Add your question and send. The app recognizes `@Wr Wabby`, `@ Wr Wabby` and `@WrWabby` anywhere in a message, regardless of capitalization. Autocomplete runs locally. Sending a question starts the request. Both members must allow shared AI context in Wr Wabby settings.
+
+For the updated voice and request logs, copy the complete [index.ts](supabase/functions/wr-wabby/index.ts) into the existing **wr-wabby** Supabase Edge Function and deploy it. Keep the existing secrets and settings. No SQL changes are needed. The function logs when it receives the request, contacts Gemini, receives a status and saves the reply. A separate log entry identifies missing shared consent. These entries omit chat text, images, account IDs and credentials.
+
 ## Build 306 — Sender photos in device notifications
 
 Device notifications use the sender's name, circular profile photo and message preview. Shared Wr Wabby replies have their own portrait. Browsers that support a separate badge can also show the Tiny Wabbies bunny. Reload once per signed-in device to sync the photo. Existing build 305 installations need no Supabase changes.
