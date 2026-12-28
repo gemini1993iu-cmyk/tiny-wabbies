@@ -150,7 +150,13 @@ async function displayPush(data,local=false){
 }
 self.addEventListener('push',event=>{
   let data;try{data=event.data?.json();}catch{return;}
-  event.waitUntil(queue(()=>displayPush(data)));
+  event.waitUntil(queue(async()=>{
+    if(data?.kind==='dismiss-read'){
+      const state=await readPushState();
+      if(state.owner!==data.recipient||!Array.isArray(data.ids))return;
+      await dismiss({uid:data.recipient,message:data.ids.filter(id=>typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id))});
+    }else await displayPush(data);
+  }));
 });
 self.addEventListener('message',event=>{
   const msg=event.data;
