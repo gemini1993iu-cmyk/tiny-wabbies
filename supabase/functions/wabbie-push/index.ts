@@ -48,7 +48,7 @@ function keys() {
   }
   return vapidPromise;
 }
-type Preview = { title: string; body: string; sender?: string; recipient?: string };
+type Preview = { title: string; body: string; sender?: string; recipient?: string; ids?: string[] };
 function snippet(value: string | null, limit=360) {
   const chars = Array.from((value || "").trim().replace(/\s+/gu," "));
   return chars.length > limit ? chars.slice(0,limit-1).join("") + "…" : chars.join("");
@@ -171,6 +171,16 @@ Deno.serve(async req => {
         user_id:uid,endpoint:sub.endpoint,subscription:sub,updated_at:new Date().toISOString(),
       },{onConflict:"endpoint"}));
       return json({enabled:true});
+    }
+    if (body.action === "dismiss-read") {
+      if (!Array.isArray(body.ids) || body.ids.length > 80 || body.ids.some((id: unknown) => typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id))) return json({error:"Invalid message IDs"},400);
+      const rows = checked(await db.from("messages").select("id,sender_id,seen_at").in("id",body.ids).neq("sender_id",uid).not("seen_at","is",null));
+      const ids = rows.map(m=>m.id);
+      if (!ids.length) return json({accepted:true});
+      const devices = checked(await db.from("tw_push_devices").select("id,subscription").eq("user_id",uid));
+      const results = await Promise.allSettled(devices.map(d=>send(d.subscription,"dismiss-read",crypto.randomUUID(),Date.now()+86400000,{title:"",body:"",recipient:uid,ids})));
+      if(results.some(r=>r.status==="rejected")) return json({error:"Some devices could not be reached"},503);
+      return json({accepted:true});
     }
     const e = endpoint(body.endpoint);
     const device = checked(await db.from("tw_push_devices").select("id,subscription")
