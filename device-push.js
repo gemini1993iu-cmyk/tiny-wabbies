@@ -113,6 +113,19 @@
     if(m.length||w.length)void postWorker({type:'tw-push-seen',uid,message:m,ai:w});
   }
   window.twPushSeen=clearAlerts;
+  window.twPushDismissRemote=async ids=>{
+    const uid=currentUser?.id;
+    if(!uid)return;
+    for(let i=0;i<ids.length;i+=80){
+      if(currentUser?.id!==uid)return;
+      const batch=ids.slice(i,i+80);
+      for(let attempt=0;attempt<3;attempt++){
+        if(currentUser?.id!==uid)return;
+        try{await invoke('dismiss-read',{ids:batch});break;}
+        catch(e){if(attempt===2)console.warn('Remote notification dismissal',e.message);else await new Promise(r=>setTimeout(r,1000*(attempt+1)));}
+      }
+    }
+  };
   window.twPushVisible=(ids,answers)=>{
     const uid=currentUser?.id;
     if(!uid)return;
