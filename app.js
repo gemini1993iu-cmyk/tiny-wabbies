@@ -403,6 +403,7 @@ async function tw271RenderOnce() {
 
 } else if (message.view_once_path) {
  bubble.classList.add('tw333-once-row');
+ for(const [key,value] of Object.entries({background:'transparent',border:'0',boxShadow:'none',borderRadius:'0',padding:'0'}))bubble.style.setProperty(key.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()),value,'important');
  const b=document.createElement('button');b.type='button';b.className='tw331-once';const expired=Date.now()-Date.parse(message.created_at)>=604800000;const label=message.media_type==='video'?'Video':'Photo';b.textContent='① '+label+' · '+(message.view_once_opened_at?'Opened':expired?'Expired':mine?'View once':'Tap to open');b.disabled=!!(mine||expired||message.view_once_opened_at);b.onclick=()=>window.twOpenOnce(message,b);bubble.append(b);
 } else if (message.media_path) {
 
@@ -464,7 +465,7 @@ async function tw271RenderOnce() {
         }
 
         if(message.checklist && !message.deleted_at) { bubble.append(window.twChecklist(message)); }
-        if (message.content && !message.deleted_at && !message.checklist && !message.view_once_path) {
+        if (message.content && !message.deleted_at && !message.checklist) {
 
             const text =
                 document.createElement("p");
@@ -477,7 +478,7 @@ async function tw271RenderOnce() {
             appendLinkedText(text, message.content);
 
             bubble.appendChild(text);
-            if(!message.media_path && !message.reply_to && isEmojiOnly(message.content)) bubble.classList.add('tw-emoji-only');
+            if(!message.view_once_path && !message.media_path && !message.reply_to && isEmojiOnly(message.content)) bubble.classList.add('tw-emoji-only');
         }
 
         const time =
