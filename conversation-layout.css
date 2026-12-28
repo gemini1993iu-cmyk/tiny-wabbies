@@ -50,3 +50,13 @@ body>#chat-error.tw270-floating-error:not(:empty){position:fixed!important;top:c
 #messages article.wr-shared{touch-action:pan-y}.wr-reaction-bar,.tw-quick-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.wr-reaction-bar button,.tw-quick-tools button{color:inherit;background:transparent;border:1px solid currentColor;padding:5px 8px}.tw-quick-tools input{max-width:100%;min-width:0;color:inherit;background:transparent;border:1px solid currentColor;padding:6px}.reaction133 .tw-quick-tools{padding:8px}.ctx173-reactions{flex-wrap:wrap!important}
 
 @media(max-width:700px){#messages>.tw-avatar-row>article.message{max-width:calc(86% - 36px)!important}}
+
+/* Build 309: message font preference wins over legacy mobile rules. */
+#messages article.message .message-text,#messages article.wr-shared .message-text{font-size:var(--iris-size,14px)!important;line-height:1.5}
+@media(max-width:900px){
+/* Reserve the typing lane so presence changes never resize the scrollable history. */
+#messages>.tw266-typing-slot,#messages>.tw266-typing-slot[hidden]{display:flex!important;height:30px!important;min-height:30px!important;max-height:30px!important;flex:0 0 30px!important;overflow:hidden!important}
+#messages>.tw266-typing-slot[hidden]{visibility:hidden!important}
+#chat-screen .chat-panel>#messages{overflow-anchor:none!important}
+#message-form,#message-input{transition:none!important}
+}
