@@ -352,7 +352,7 @@ async function tw271RenderOnce() {
     if (!messages.length) { const empty = document.createElement('p'); empty.className='welcome-message'; empty.textContent='No messages yet. Send a message to begin.'; fragment.append(empty); }
 
     const unread = messages.filter(m=>m.sender_id!==userId&&!m.seen_at&&!m.deleted_at);
-    const unreadKey = unread[0]?.id;
+    const unreadKey = tw310AtLatest() ? undefined : unread[0]?.id;
     const albumGroups = new Map();
 
     const priorArticles=new Map([...container.querySelectorAll('article[data-message-id]')].filter(n=>n.matches('article[data-message-id]')).map(n=>[n.dataset.messageId,n]));
@@ -592,7 +592,7 @@ if (message.media_expires_at) {
     const reuse=new Map();
     for(const n of [...fragment.children]){const k=keyOf(n);if(!k)continue;const ids=(n.matches('article[data-message-id]')?[n]:Array.from(n.querySelectorAll('[data-message-id]'))).map(x=>x.dataset.messageId);n.dataset.renderKey=JSON.stringify([ids.map(id=>messageMap.get(id)),reactions.filter(r=>ids.includes(r.message_id)),ids.map(id=>w6Stars.has(id)),ids.map(id=>{const m=messageMap.get(id);return !!m?.media_expires_at&&Date.now()>=Date.parse(m.media_expires_at)}),window.tw118Pref?.('dataSaver')]);const prior=old.get(k);if(prior&&prior.dataset.renderKey===n.dataset.renderKey)reuse.set(n,prior);}
     const timelineKey=n=>n.dataset.wrId?'wr:'+n.dataset.wrId:n.dataset.callId?'call:'+n.dataset.callId:keyOf(n);nearBottom=tw263Following||container.scrollHeight-container.scrollTop-container.clientHeight<48;previousScroll=container.scrollTop;viewportTop=container.getBoundingClientRect().top;const visibleAnchor=[...container.children].find(n=>timelineKey(n)&&n.getBoundingClientRect().bottom>viewportTop);const visibleKey=visibleAnchor&&timelineKey(visibleAnchor);anchorOffset=visibleAnchor?visibleAnchor.getBoundingClientRect().top-viewportTop:0;
-    const desired=[...fragment.children].map(n=>reuse.get(n)||n);window.twMergeCallEvents?.(desired,container);window.twMergeWrEvents?.(desired,container);for(const n of [...container.children]){const id=n.dataset.outboxId||n.dataset.attachmentPendingId;if(id&&!messageMap.has(id))desired.push(n)}// Rebuild day boundaries after all event types have been merged.
+    const desired=[...fragment.children].filter(n=>!n.classList.contains('tw-unread')||!tw310AtLatest()).map(n=>reuse.get(n)||n);window.twMergeCallEvents?.(desired,container);window.twMergeWrEvents?.(desired,container);for(const n of [...container.children]){const id=n.dataset.outboxId||n.dataset.attachmentPendingId;if(id&&!messageMap.has(id))desired.push(n)}// Rebuild day boundaries after all event types have been merged.
 const dayKey=value=>{const d=new Date(value);return Number.isFinite(+d)?[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-'):null};
 const dayLabel=value=>{const d=new Date(value),n=new Date();const ordinal=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/86400000;const age=ordinal(n)-ordinal(d);return age===0?'Today':age===1?'Yesterday':d.toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})};
 const oldDays=new Map([...container.querySelectorAll('.date-divider')].map(n=>[dayKey(n.dataset.date),n]));const events=desired.filter(n=>!n.classList.contains('date-divider'));desired.length=0;let lastDay=null;for(const n of events){const id=n.dataset.messageId||n.querySelector('[data-message-id]')?.dataset.messageId;const stamp=messageMap.get(id)?.created_at||n.dataset.wrDate||n.dataset.callDate;const key=dayKey(stamp);if(key&&key!==lastDay){const d=oldDays.get(key)||document.createElement('div');d.className='date-divider';d.dataset.date=stamp;d.textContent=dayLabel(stamp);desired.push(d);lastDay=key}desired.push(n)}
@@ -911,8 +911,11 @@ document.addEventListener('click',e=>{if(activePopup&&!activePopup.contains(e.ta
 async function setReaction(id,emoji){if(!currentUser)return;const uid=currentUser.id;const old=reactions.find(r=>r.message_id===id&&r.user_id===uid);const q=old?.emoji===emoji?await db.from('message_reactions').delete().eq('message_id',id).eq('user_id',uid):await db.from('message_reactions').upsert({message_id:id,user_id:uid,emoji});if(q.error){$('chat-error').textContent=q.error.message;return;}await loadSocial();await renderMessages();}
 async function loadSocial(){if(!currentUser||!messageMap.size)return;const {data,error}=await db.from('message_reactions').select('*').in('message_id',[...messageMap.keys()].slice(-100));if(!error)reactions=data.sort((a,b)=>a.user_id.localeCompare(b.user_id));}
 async function refreshActivity(){if(!currentUser||document.hidden)return;if(!window.tw118Pref?.("presenceOff"))await db.rpc('wabbie_heartbeat');const {data}=await db.from('members').select('id,last_active');if(!currentUser)return;for(const m of data||[]){const el=$(m.id===currentUser.id?'my-active':'friend-active');if(!el)continue;const active=m.last_active&&Date.now()-Date.parse(m.last_active)<16000;el.textContent=active?'Active now':m.last_active?'Last active '+formatLastActive(m.last_active):'Last active unknown';el.classList.toggle('tw-online',!!active);}}
+function tw310AtLatest(){const list=$('messages');return !!currentUser&&!document.hidden&&document.hasFocus()&&!$('chat-screen').hidden&&!document.querySelector('dialog[open]')&&list.clientHeight>0&&(tw263Following||list.scrollHeight-list.scrollTop-list.clientHeight<48);}
+function tw310ClearUnread(){if(tw310AtLatest())for(const el of $('messages').querySelectorAll('.tw-unread'))el.remove();}
 let marking=false,markAgain=false;
 async function markVisible(){
+    tw310ClearUnread();
     if(window.tw118Pref?.("receiptsOff")||!currentUser||document.hidden||!document.hasFocus()||
         $('chat-screen').hidden||document.querySelector('dialog[open]'))return;
     const list=$('messages'),box=list.getBoundingClientRect(),uid=currentUser.id;
@@ -920,7 +923,7 @@ async function markVisible(){
         const r=el.getBoundingClientRect();
         return r.width>0&&r.height>0&&r.bottom>box.top&&r.top<box.bottom&&r.right>box.left&&r.left<box.right;
     };
-    const atLatest=()=>!document.hidden&&document.hasFocus()&&!$('chat-screen').hidden&&!document.querySelector('dialog[open]')&&list.clientHeight>0&&(tw263Following||list.scrollHeight-list.scrollTop-list.clientHeight<48);
+    const atLatest=tw310AtLatest;
     const latest=atLatest();
     const ids=[...list.querySelectorAll('article.received[data-message-id]')].filter(el=>{
         const m=messageMap.get(el.dataset.messageId);
