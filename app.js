@@ -917,21 +917,34 @@ async function markVisible(){
         const r=el.getBoundingClientRect();
         return r.width>0&&r.height>0&&r.bottom>box.top&&r.top<box.bottom&&r.right>box.left&&r.left<box.right;
     };
+    const atLatest=()=>!document.hidden&&document.hasFocus()&&!$('chat-screen').hidden&&!document.querySelector('dialog[open]')&&list.clientHeight>0&&(tw263Following||list.scrollHeight-list.scrollTop-list.clientHeight<48);
+    const latest=atLatest();
     const ids=[...list.querySelectorAll('article.received[data-message-id]')].filter(el=>{
         const m=messageMap.get(el.dataset.messageId);
-        return m&&m.sender_id!==uid&&!m.seen_at&&!m.deleted_at&&visible(el);
+        return m&&m.sender_id!==uid&&!m.seen_at&&!m.deleted_at&&(latest||visible(el));
     }).map(el=>el.dataset.messageId);
     const answers=[...list.querySelectorAll('article.wr-shared[data-wr-id]')].filter(visible)
         .map(el=>({id:el.dataset.wrId,date:el.dataset.wrDate}));
     // Close only alerts for bubbles the recipient can actually see, even on a slow network.
     window.twPushVisible?.(ids,answers);
-    if(!ids.length)return;
+    if(!ids.length&&!latest)return;
     if(marking){markAgain=true;return;}
     marking=true;
     try{
+        if(latest&&friendId){
+            const newest=[...messageMap.values()].filter(m=>m.created_at&&!String(m.id).startsWith('pending-')).map(m=>m.created_at).sort().at(-1);
+            if(newest){
+                const q=await db.from('messages').select('id').eq('sender_id',friendId).is('seen_at',null).is('deleted_at',null).lte('created_at',newest).limit(200);
+                if(currentUser?.id!==uid)return;
+                if(!q.error&&atLatest())for(const m of q.data)if(!ids.includes(m.id))ids.push(m.id);
+            }
+        }
+        if(!ids.length)return;
         const result=await db.rpc('wabbie_seen',{ids});
         if(currentUser?.id!==uid)return;
         if(!result.error){
+            window.twPushSeen?.(ids);
+            void window.twPushDismissRemote?.(ids);
             const now=new Date().toISOString();
             for(const id of ids){const m=messageMap.get(id);if(m&&!m.seen_at)m.seen_at=now;}
             renderSignature='';await renderMessages();
