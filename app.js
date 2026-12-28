@@ -96,6 +96,7 @@ $("login-form").addEventListener(
 async function openChat(user) {
 
     const version = ++sessionVersion;
+    tw323Connected=false;tw323Changes.clear();clearTimeout(tw323Timer);cancelAnimationFrame(tw323Frame);tw323Frame=0;
 
     const { data: members, error } = await db
         .from("members")
@@ -166,6 +167,9 @@ async function openChat(user) {
 // LOAD CONVERSATION HISTORY
 // ========================================
 
+let tw323Revision=0,tw323Changes=new Map(),tw323Timer=0,tw323Frame=0,tw323Connected=false;
+function tw323Schedule(version){clearTimeout(tw323Timer);tw323Timer=setTimeout(()=>{if(version===sessionVersion&&currentUser)loadMessages()},350)}
+function tw323Apply(payload,version){const row=payload.new,id=row?.id||payload.old?.id;if(!id)return;tw323Changes.set(id,++tw323Revision);if(payload.eventType==='DELETE')messageMap.delete(id);else if(row?.id&&row.created_at&&row.sender_id)messageMap.set(id,{...messageMap.get(id),...row});else return;if(!tw323Frame)tw323Frame=requestAnimationFrame(()=>{tw323Frame=0;if(version===sessionVersion&&currentUser)void renderMessages().then(()=>{if(version===sessionVersion)markVisible()}).catch(console.warn)});}
 let tw118Loading=false,tw118Again=false,tw123Audit=0,tw123AuditSession=-1;
 async function loadMessages() {
  if(tw118Loading){tw118Again=true;return;} tw118Loading=true;try{await tw118Load();}catch(e){console.error('Conversation load',e);$('chat-error').textContent='Could not load messages: '+(e?.message||String(e))+' · Retrying…';renderSignature='';}finally{tw118Loading=false;if(tw118Again){tw118Again=false;queueMicrotask(loadMessages);}}
@@ -174,7 +178,7 @@ async function tw118Load() {
 
     if (!currentUser) return;
 
-    const version = sessionVersion;
+    const version = sessionVersion, revision=tw323Revision;
 
     const [result]=await Promise.all([db.from("messages").select("*").order("created_at",{ascending:false}).order("id",{ascending:false}).limit(40),Promise.resolve().then(()=>window.twWrInitial?.()).catch(e=>console.warn("Shared AI history",e))]);const {data,error}=result;
 
@@ -188,10 +192,10 @@ async function tw118Load() {
         return;
     }
 
-    if (messageMap.size && (tw123AuditSession!==version || Date.now()-tw123Audit>60000)) { tw123Audit=Date.now();tw123AuditSession=version; const known=[...messageMap.keys()].filter(id=>!id.startsWith("pending-")); for(let i=0;i<known.length;i+=100){ const q=await db.from("messages").select("id").in("id",known.slice(i,i+100)); if(version!==sessionVersion)return; if(!q.error){const visible=new Set(q.data.map(x=>x.id)); for(const id of known.slice(i,i+100))if(!visible.has(id))messageMap.delete(id);}} }
+    if (messageMap.size && (tw123AuditSession!==version || Date.now()-tw123Audit>60000)) { tw123Audit=Date.now();tw123AuditSession=version; const known=[...messageMap.keys()].filter(id=>!id.startsWith("pending-")); for(let i=0;i<known.length;i+=100){ const q=await db.from("messages").select("id").in("id",known.slice(i,i+100)); if(version!==sessionVersion)return; if(!q.error){const visible=new Set(q.data.map(x=>x.id)); for(const id of known.slice(i,i+100))if(!visible.has(id)&&(tw323Changes.get(id)||0)<=revision)messageMap.delete(id);}} }
     for (const message of data) {
 
-        messageMap.set(message.id, message);
+        if((tw323Changes.get(message.id)||0)<=revision)messageMap.set(message.id, message);
 
     }
 
@@ -236,7 +240,8 @@ async function subscribeToMessages() {
                 }
 
                 window.twPushChange?.(payload);
-                loadMessages();
+                tw323Apply(payload,version);
+                tw323Schedule(version);
 
             }
         )
@@ -252,6 +257,7 @@ async function subscribeToMessages() {
                 return;
             }
 
+            tw323Connected=status==="SUBSCRIBED";
             if (status === "SUBSCRIBED") {
 
                 $("connection-status").textContent =
@@ -753,6 +759,7 @@ document.addEventListener(
     () => {
 
         if (!document.hidden && currentUser) {
+            tw123Audit=0;
             loadMessages();
         }
     }
@@ -995,3 +1002,6 @@ function formatLastActive(value){const d=new Date(value),n=new Date();const day=
 
 
 $('message-form').onsubmit=e=>{e.preventDefault();if(!currentUser||sending)return;if(window.twRouteMention?.(e))return;if(selectedFiles.length)return (window.twSendAttachments||twLegacySend)(e);return (window.twSendText||twLegacySend)(e)};
+
+window.addEventListener('online',()=>{if(currentUser){tw123Audit=0;void loadMessages();void refreshActivity()}});
+window.addEventListener('pageshow',e=>{if(e.persisted&&currentUser){tw123Audit=0;void loadMessages()}});
