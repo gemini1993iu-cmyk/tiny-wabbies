@@ -124,23 +124,23 @@
 
   // Enter already calls requestSubmit(). Let edits run first and route both ways
   // of sending through this single handler, ahead of the ordinary text outbox.
-  form.addEventListener('submit',e=>{
+  window.twRouteMention=e=>{
     hide();
     const mention=parse(composer.value);
-    if(!mention)return;
-    if(selectedFiles.length&&window.twWrSendShared)return; // Upload queue owns the request.
+    if(!mention)return false;
+    if(selectedFiles.length&&window.twWrSendShared)return false; // Upload queue owns the request.
     e.preventDefault();
-    e.stopImmediatePropagation();
     if(!mention.prompt&&!selectedFiles.length){
       complete(composer);
       composer.focus();
       $('chat-error').textContent='Write a question after @Wr Wabby.';
-      return;
+      return true;
     }
     if(!window.twWrSendShared){
       $('chat-error').textContent='Wr Wabby could not load. Reload Tiny Wabbies and try again.';
-      return;
+      return true;
     }
     window.twWrSendShared(mention.prompt);
-  },true);
+    return true;
+  };
 })();
