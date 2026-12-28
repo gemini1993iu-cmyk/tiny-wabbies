@@ -465,7 +465,7 @@ async function tw271RenderOnce() {
         }
 
         if(message.checklist && !message.deleted_at) { bubble.append(window.twChecklist(message)); }
-        if (message.content && !message.deleted_at && !message.checklist) {
+        if (message.content && !message.deleted_at && !message.checklist && !message.view_once_path) {
 
             const text =
                 document.createElement("p");
