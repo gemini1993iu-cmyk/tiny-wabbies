@@ -60,3 +60,6 @@ body>#chat-error.tw270-floating-error:not(:empty){position:fixed!important;top:c
 #chat-screen .chat-panel>#messages{overflow-anchor:none!important}
 #message-form,#message-input{transition:none!important}
 }
+
+/* Build 329: collapsed phone dock, contiguous history and composer. */
+@media(max-width:767px){#chat-screen.n327-collapsed .chat-panel{gap:0!important}#chat-screen.n327-collapsed .chat-panel>#messages{padding-bottom:2px!important;scroll-padding-bottom:2px!important;margin-bottom:0!important;mask:none!important;-webkit-mask:none!important}#chat-screen.n327-collapsed .chat-panel>#message-form{margin-top:0!important}#chat-screen.n327-collapsed #messages>.tw266-typing-slot[hidden]{display:none!important;height:0!important;min-height:0!important;flex-basis:0!important}#chat-screen.n327-collapsed #messages>.tw266-typing-slot:not([hidden]){height:auto!important;min-height:24px!important;flex-basis:auto!important}}
