@@ -188,7 +188,7 @@
       if(currentUser?.id!==uid||!optedHere()||updated.sender_id!==friendId||
         updated.deleted_at||updated.seen_at||cleared.has(key))return;
       void postWorker({type:'tw-push-local',kind:'message',recipient:uid,sender:m.sender_id,
-        title:$('friend-name').textContent||'Tiny Wabbies',id:m.id,content:updated.content,
+        title:$('friend-name').textContent||'Tiny Wabbies',id:m.id,content:updated.view_once_path?'View-once media':updated.content,
         file_name:updated.file_name,media_type:updated.media_type,expiresAt:Date.now()+86400000});
     },1400));
   };
@@ -359,3 +359,4 @@
   window.twPushReady=()=>{sync();void openPending();};
   setInterval(()=>void openPending(),1000);
 })();
+

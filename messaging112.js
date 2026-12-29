@@ -3,7 +3,7 @@ const list=$('messages'),input=$('message-input'),form=$('message-form');
 const button=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b};
 const editbar=document.createElement('div');editbar.className='m112-edit';editbar.hidden=true;form.before(editbar);let editing=null,draft='';
 function cancel(){editing=null;editbar.hidden=true;input.value=draft;input.dispatchEvent(new Event('input'));}
-editMessage=m=>{if(!editing)draft=input.value;editing=m;editbar.replaceChildren(document.createTextNode('Editing message'),button('Cancel',cancel));editbar.hidden=false;input.value=m.content;input.focus();input.dispatchEvent(new Event('input'));};
+editMessage=m=>{if(m.view_once_path)return;if(!editing)draft=input.value;editing=m;editbar.replaceChildren(document.createTextNode('Editing message'),button('Cancel',cancel));editbar.hidden=false;input.value=m.content;input.focus();input.dispatchEvent(new Event('input'));};
 form.addEventListener('submit',async e=>{if(!editing)return;e.preventDefault();e.stopImmediatePropagation();const value=input.value.trim();if(!value)return;const target=editing.id;const {error}=await db.rpc('wabbie_edit_message',{target,new_content:value});if(error){$('chat-error').textContent=error.message;return;}cancel();await loadMessages();},true);
 function info(m){const d=document.createElement('dialog');d.className='m112-info';const h=document.createElement('h2');h.textContent='Message info';d.append(h);for(const [label,key] of [['Sent','created_at'],['Delivered','delivered_at'],['Seen','seen_at']]){const row=document.createElement('p');row.textContent=label+' · '+(m[key]?new Date(m[key]).toLocaleString([],{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'Not yet');d.append(row)}d.append(button('Close',()=>d.close()));d.addEventListener('close',()=>d.remove());document.body.append(d);d.showModal()}
 const oldMenu=showMessageMenu;showMessageMenu=(a,m,mine)=>{oldMenu(a,m,mine);if(mine&&activePopup){activePopup.append(button('Message info',()=>{dismissPopup();info(m)}));placePopup(activePopup,a)}};
@@ -12,3 +12,4 @@ function decorate(){for(const b of list.querySelectorAll('article[data-message-i
 new MutationObserver(decorate).observe(list,{childList:true,subtree:true});decorate();
 
 })();
+

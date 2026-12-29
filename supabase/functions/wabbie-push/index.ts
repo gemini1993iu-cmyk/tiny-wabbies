@@ -53,7 +53,8 @@ function snippet(value: string | null, limit=360) {
   const chars = Array.from((value || "").trim().replace(/\s+/gu," "));
   return chars.length > limit ? chars.slice(0,limit-1).join("") + "…" : chars.join("");
 }
-function messagePreview(m: {content?:string;file_name?:string;media_type?:string}) {
+function messagePreview(m: {content?:string;file_name?:string;media_type?:string;view_once_path?:string}) {
+  if(m.view_once_path)return m.media_type==="video"?"View-once video":"View-once photo";
   const text=snippet(m.content || "");
   if (text) return text;
   const name=snippet(m.file_name || "",120);
@@ -106,7 +107,7 @@ async function deliver(job: Job) {
       preview={title:"Tiny Wabbies",body:"You have an incoming Wabby call.",sender:call.caller};
     } else if (job.kind === "message") {
       const message = checked(await db.from("messages")
-        .select("sender_id,content,media_type,file_name,deleted_at,seen_at")
+        .select("sender_id,content,media_type,file_name,deleted_at,seen_at,view_once_path")
         .eq("id",job.source_id).maybeSingle());
       if (!message?.sender_id || message.sender_id===job.recipient ||
         message.deleted_at || message.seen_at) return await finish(job);
@@ -207,3 +208,4 @@ Deno.serve(async req => {
     return json({error:"Notification service could not complete the request. Check deployment and try again."},503);
   }
 });
+

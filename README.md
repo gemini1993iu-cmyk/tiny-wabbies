@@ -239,3 +239,15 @@ Device notifications use the sender's name, circular profile photo and message p
 
 Web Push replaces open-tab polling notifications. The existing service worker handles encrypted Web Push and notification clicks; each browser profile or installed PWA opts in from Settings → Device notifications. Messages, statuses, incoming calls, and shared Wr Wabby replies use database-triggered jobs, independent of the sender/recipient page. Private AI turns and the sender's own devices are excluded. Incoming notifications show message previews. A focused chat clears the matching alert on read, and other open sessions sync read receipts. A Realtime fallback covers incoming messages when Web Push misses an open desktop browser. See [DEVICE-PUSH-SETUP.md](DEVICE-PUSH-SETUP.md) for the one-time Supabase deployment and real-device test.
 
+
+
+## Build 334 — view-once lifecycle repair (29 December 2026)
+
+**Deployment requires Supabase changes before using view once.** Ordinary chat remains available. See [VIEW-ONCE-SETUP.md](VIEW-ONCE-SETUP.md) for exact SQL, Edge Function, cleanup scheduling and two-device verification steps.
+
+- Standalone photo/video tile in pending and sent states (no bubble or tail). Full-screen viewer shows the caption only after a successful recipient claim; no download button or shared-gallery entry.
+- Validate the selected file and preserve view-once mode through editing; protect failed sends from inadvertently falling back to ordinary uploads. Durable upload queue keeps unsent deletion and uses browser queue locks where available.
+- Separate captions into a service-only RLS table; migrate unopened legacy captions; remove consumed, deleted and expired captions. Generic previews, copy/edit, search, shared links and push no longer disclose captions.
+- Authenticate and verify membership, restrict storage, and atomically claim a single view via SQL before returning multipart media/caption. Storage errors before claim are retryable. Opened state is updated immediately and reconciled for older loaded items on polling/reconnect. Opened/deleted objects are removed via Storage API; scheduled cleanup removes expired and orphaned files.
+- Protocol preflight blocks old deployments from consuming a message without its private caption. Shell/assets versioned to 334.
+- Verification: all root JavaScript syntax checked; five mocked view-once tests and existing push-worker tests pass. Actual Supabase migrations/constraints, browser layout, real devices and live delivery are **not** verified. A connection loss after the server commits a claim can still consume a message; browser screenshot/recording prevention is not guaranteed.
