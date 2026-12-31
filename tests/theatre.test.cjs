@@ -14,7 +14,10 @@ function fixture(){
   removeAttribute(){},querySelector(){return null},insertAdjacentHTML(){},load(){},pause(){this.paused=true},play(){this.paused=false;return Promise.resolve()}};
  }
  for(const [,id] of html.matchAll(/ id="([^"]+)"/g))elements[id]=make();
- const sandbox=vm.createContext({URL,crypto,Date,MediaStream:class {},setTimeout(){},clearTimeout(){},
+ // Keep the synthetic room clock independent of CI scheduling delays.
+ const instant=Date.now();
+ class Clock extends Date{static now(){return instant}}
+ const sandbox=vm.createContext({URL,crypto,Date:Clock,MediaStream:class {},setTimeout(){},clearTimeout(){},
   createIntelligence:()=>({reset(){},sourceChanged(){},youtubeTitle(){}}),
   createSpatialAudio:()=>({dispose(){return false},sync(){},refresh(){},volume(){},resume(){}}),
   createPreviews:()=>({reset(){},packet(){}}),
@@ -23,7 +26,7 @@ function fixture(){
  const run=s=>vm.runInContext(s,sandbox);
  run(source.slice(source.indexOf('const $='),source.lastIndexOf('init().catch')));
  run("me={id:'a',display_name:'Brown'};other={id:'b',display_name:'White'};live=true;lastBeat=Date.now()");
- const room={rev:1,ready:[],stalled:[],ratings:{},screening:'one',anchor:new Date().toISOString(),seconds:0,playing:false};
+ const room={rev:1,ready:[],stalled:[],ratings:{},screening:'one',anchor:new Date(instant).toISOString(),seconds:0,playing:false};
  sandbox.initial=room;
  run("restoreChat=async()=>{};apply({...initial,seats:{a:device}})");
  return {run,elements};
