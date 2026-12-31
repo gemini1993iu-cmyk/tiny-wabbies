@@ -3,11 +3,12 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const tmp=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'theatre-'));
-execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=480x270:rate=24','-f','lavfi','-i','sine=frequency=300','-t','26','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-c:a','libopus','-f','webm',tmp+'/film.webm']);
+execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=480x270:rate=24','-f','lavfi','-i','aevalsrc=0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2100*t)|0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2900*t):s=48000','-t','26','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-c:a','libopus','-f','webm',tmp+'/film.webm']);
 const film=fs.readFileSync(tmp+'/film.webm');
 fs.rmSync(tmp,{recursive:true});
 const members=[{id:'a',display_name:'Brown Wabby'},{id:'b',display_name:'White Wabby'}];
 const pages=[],errors=[],posts=[],invitations=[];
+const server=require('node:http').createServer((req,res)=>{const path=new URL(req.url,'http://localhost').pathname.slice(1);if(!/^theatre[-.\w]+$/.test(path)||!fs.existsSync(path)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':'text/javascript');fs.createReadStream(path).pipe(res)});
 const r={seats:{},screening:'lobby',rev:0,ready:[],stalled:[],ratings:{},seconds:0,anchor:new Date().toISOString()};
 function emit(table,row){for(const p of pages)if(!p.isClosed())p.evaluate(([table,row])=>window.changes?.[table]?.({new:row}),[table,row]).catch(()=>{})}
 function rpc(id,{op,device,arg}){
@@ -25,6 +26,8 @@ function rpc(id,{op,device,arg}){
  return {data:{room:r,clock:r.anchor}};
 }
 (async()=>{
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
  async function make(id,width){
@@ -34,7 +37,7 @@ try{
   p.on('dialog',d=>d.accept());
   await p.route('**/*',route=>{
    const u=new URL(route.request().url()),path=u.pathname.slice(1);
-   if(u.hostname==='localhost'&&/^theatre[-.\w]+$/.test(path))return route.fulfill({path});
+   if(u.origin===origin)return route.continue();
    if(u.hostname==='v3-cinemeta.strem.io'){
     const m={id:'tt1234567',type:'movie',name:'Wabbie Test',releaseInfo:'2026',description:'Synthetic screening'};
     const result=path.startsWith('meta/')?{meta:m}:path.startsWith('catalog/movie/')?{metas:[m]}:{metas:[]};
@@ -61,7 +64,7 @@ try{
     channel(){return {on(k,o,cb){if(o.table)window.changes[o.table]=cb;else window.signal=cb;return this},subscribe(cb){setTimeout(()=>cb('SUBSCRIBED'),20);return this},send:m=>broadcast(m)}}
    })};
   },{id,members});
-  await p.goto('http://localhost/theatre.html');
+  await p.goto(origin+'/theatre.html');
   // Entry is enabled on join, but its welcome-stage parent is intentionally hidden during an active screening.
   await p.waitForFunction(()=>!document.querySelector('#entry').hidden);
   assert.equal(await p.evaluate(()=>document.body.scrollWidth),width);
@@ -77,7 +80,8 @@ try{
  await a.click('#filmInfo');assert.equal(await a.locator('#filmName').textContent(),'Wabbie Test');await a.locator('#filmPanel button[title="Close"]').click();
  await a.waitForFunction(()=>document.querySelector('#video').readyState>=2);
  await a.click('#spatial');await a.click('[data-mode="orbit"]');await a.waitForSelector('#spatial.active');
- assert.equal(await a.locator('#video').evaluate(el=>el.muted),true);
+ assert.equal(await a.locator('#video').evaluate(el=>el.muted),false);
+ assert.equal(await a.locator('#audioStatus').getAttribute('data-engine'),'spectral');
  await a.click('[data-mode="stereo"]');await a.locator('#audioPanel button[title="Close"]').click();
  assert.equal(await a.locator('#video').evaluate(el=>el.muted),false);
  const slider=await a.locator('#seek').boundingBox();await a.mouse.move(slider.x+slider.width*.35,slider.y+slider.height/2);
@@ -87,8 +91,16 @@ try{
  await b.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
  await a.waitForFunction(()=>document.querySelector('#video').currentTime>1);
  await b.waitForFunction(()=>document.querySelector('#subtitles').textContent==='Synthetic subtitle');
+ await a.click('#spatial');await a.click('[data-mode="orbit"]');await a.waitForSelector('#spatial.active');
+ await a.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
+ await a.locator('#audioPanel button[title="Close"]').click();
  await b.click('#spatial');await b.click('[data-mode="cinema"]');await b.waitForSelector('#spatial.active');
+ await b.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
+ assert.equal(await b.locator('#video').evaluate(el=>el.muted),true);
+ console.log('Guest film received non-identical stereo channels',await b.locator('#audioStatus').evaluate(el=>({...el.dataset})));
  await b.click('[data-mode="stereo"]');await b.locator('#audioPanel button[title="Close"]').click();
+ assert.equal(await b.locator('#video').evaluate(el=>el.muted),false);
+ await a.click('#spatial');await a.click('[data-mode="stereo"]');await a.locator('#audioPanel button[title="Close"]').click();
  await b.mouse.move(50,100);const guestSlider=await b.locator('#seek').boundingBox();await b.mouse.move(guestSlider.x+guestSlider.width*.65,guestSlider.y+guestSlider.height/2);
  await b.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
  console.log('Decoded stream, subtitles, audio graphs and scrub previews');
@@ -109,5 +121,5 @@ try{
  if(process.env.SHOTS)await a.screenshot({path:'/tmp/watch.jpg'});
  await make('b',820);await b.waitForSelector('#take');
  assert.deepEqual(errors,[]);console.log('PASS invites, schedule, playback, seek, voice, replies, reactions, ratings and device handover');
-} catch(e){for(const p of pages)console.log(await p.evaluate(()=>[...document.querySelectorAll('#signal,#status,#toast,#title,#ready,#play,#sub')].map(n=>n.textContent+' '+n.title)));throw e}finally{await browser.close()}
+} catch(e){for(const p of pages)console.log(await p.evaluate(()=>[...document.querySelectorAll('#signal,#status,#toast,#title,#ready,#play,#sub')].map(n=>n.textContent+' '+n.title)));throw e}finally{await browser.close();await new Promise(r=>server.close(r))}
 })();

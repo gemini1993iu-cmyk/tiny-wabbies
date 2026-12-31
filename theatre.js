@@ -1,6 +1,6 @@
-import {createPeer} from './theatre-peer.js?v=336';
+import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
-import {createSpatialAudio} from './theatre-audio.js?v=337';
+import {createSpatialAudio} from './theatre-audio.js?v=338';
 import {createPreviews} from './theatre-preview.js?v=337';
 const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
 let video=$('video'),corsReady=false;

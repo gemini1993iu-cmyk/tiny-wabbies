@@ -1,3 +1,21 @@
+// Only the film audio m-section opts into full-band stereo Opus. Voice retains browser defaults.
+export function filmStereoSdp(sdp){
+ const newline=sdp.includes('\r\n')?'\r\n':'\n',parts=sdp.split(/(?=^m=)/m);let audio=0;
+ return parts.map(part=>{
+  if(!part.startsWith('m=audio ')||++audio!==2)return part;
+  const match=part.match(/^a=rtpmap:(\d+) opus\/48000\/2\s*$/im);if(!match)return part;
+  const pt=match[1],lines=part.split(newline),i=lines.findIndex(l=>l.startsWith('a=fmtp:'+pt+' '));
+  const entries=new Map((i<0?'':lines[i].slice(('a=fmtp:'+pt+' ').length)).split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const k=x.indexOf('=');return k<0?[x,'']:[x.slice(0,k),x.slice(k+1)]}));
+  for(const [k,v] of Object.entries({stereo:1,'sprop-stereo':1,maxaveragebitrate:192000,maxplaybackrate:48000,usedtx:0,useinbandfec:1}))entries.set(k,String(v));
+  const line='a=fmtp:'+pt+' '+[...entries].map(([k,v])=>v?k+'='+v:k).join(';');
+  if(i>=0)lines[i]=line;else lines.splice(lines.findIndex(l=>l.startsWith('a=rtpmap:'+pt+' '))+1,0,line);
+  return lines.join(newline);
+ }).join('');
+}
+async function localFilmDescription(p,desc){
+ try{await p.setLocalDescription({type:desc.type,sdp:filmStereoSdp(desc.sdp)})}
+ catch(e){await p.setLocalDescription(desc)}
+}
 // The first audio channel is conversation. The other two tracks are the film.
 // Reserve all three up front to avoid renegotiation when someone mutes or changes films.
 export function createPeer({servers, send, receive, state, leader}) {
@@ -13,11 +31,16 @@ export function createPeer({servers, send, receive, state, leader}) {
     Object.assign(params.encodings[0],{maxBitrate:limits[level],scaleResolutionDownBy:[2.5,1.5,1][level]});
     await sender.setParameters(params).catch(()=>{});
   }
+  async function tuneFilmAudio(){
+    const sender=slots[2]?.sender;if(!sender?.track)return;
+    try{const params=sender.getParameters();if(params.encodings?.length){params.encodings[0].maxBitrate=192000;await sender.setParameters(params)}}catch{}
+  }
   async function replace(i,track) {
     tracks[i]=track;
     const sender=slots[i]?.sender;
     if(sender && sender.track!==track) await sender.replaceTrack(track);
     if(i===1) await tune();
+    if(i===2) await tuneFilmAudio();
   }
   function close() {
     clearTimeout(timer);
@@ -38,7 +61,7 @@ export function createPeer({servers, send, receive, state, leader}) {
     p.onconnectionstatechange=()=>{
       if(pc!==p) return;
       state(p.connectionState);
-      if(p.connectionState==='connected'){clearTimeout(timer);attempts=0}
+      if(p.connectionState==='connected'){clearTimeout(timer);attempts=0;tuneFilmAudio()}
       if(['disconnected','failed'].includes(p.connectionState)) retry();
     };
     p.ontrack=e=>{
@@ -64,7 +87,7 @@ export function createPeer({servers, send, receive, state, leader}) {
     try {
       for(const kind of ['audio','video','audio'])p.addTransceiver(kind,{direction:'sendrecv'});
       await prepare(p);
-      await p.setLocalDescription(await p.createOffer());
+      await localFilmDescription(p,await p.createOffer());
       if(pc===p) send({id,description:p.localDescription.toJSON()});
     } catch { if(pc===p)retry() }
   }
@@ -87,7 +110,7 @@ export function createPeer({servers, send, receive, state, leader}) {
     for(const item of queued)await p.addIceCandidate(item.ice).catch(()=>{});
     if(offer){
       await prepare(p);
-      await p.setLocalDescription(await p.createAnswer());
+      await localFilmDescription(p,await p.createAnswer());
       if(pc===p)send({id,description:p.localDescription.toJSON()});
     }
   }

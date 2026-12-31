@@ -68,7 +68,7 @@ test('spatial DSP positions orbit continuously and maintain dry signal with boun
  const [, {speakerPosition,spatialMix}]=await modules;
  assert.deepEqual(spatialMix('stereo',1),{dry:1,wet:0});
  for(const mode of ['cinema','orbit']){
-  const m=spatialMix(mode,1);assert.ok(m.dry>0.5&&m.wet>0&&m.dry+m.wet<=1.001);
+  const m=spatialMix(mode,1);assert.ok(m.dry===0&&m.wet===1);
  }
  assert.notDeepEqual(speakerPosition('orbit',1,0),speakerPosition('orbit',1,5));
  assert.deepEqual(speakerPosition('cinema',1,0),speakerPosition('cinema',1,5));
@@ -77,7 +77,7 @@ test('spatial audio graph routes only film audio, restores stream stereo and ref
  const [, {createSpatialAudio}]=await modules;
  const saved={window:global.window,document:global.document,MediaStream:global.MediaStream};
  const modeButtons=['stereo','cinema','orbit'].map(mode=>({dataset:{mode},setAttribute(){}}));
- const control=()=>({value:'.75',classList:{toggle(){}},setAttribute(){},showModal(){},querySelectorAll(){return modeButtons}});
+ const control=()=>({dataset:{},value:'.75',classList:{toggle(){}},setAttribute(){},showModal(){},querySelectorAll(){return modeButtons}});
  const nodes=new Map();global.document={getElementById:id=>{if(!nodes.has(id))nodes.set(id,control());return nodes.get(id)}};
  const param=()=>({value:0,setTargetAtTime(v){this.value=v}});
  const audioNode=()=>({gain:param(),positionX:param(),positionY:param(),positionZ:param(),threshold:param(),ratio:param(),knee:param(),attack:param(),release:param(),connect(n){return n},disconnect(){}});
@@ -89,14 +89,14 @@ test('spatial audio graph routes only film audio, restores stream stereo and ref
   createMediaStreamSource(s){this.stream=s;return audioNode()}createMediaElementSource(v){this.element=v;return audioNode()}
  }
  global.window={AudioContext};global.MediaStream=class{constructor(tracks){this.tracks=tracks}};
- const video={muted:false,volume:1},track={kind:'audio'},info={video,track,prepared:true,source:{type:'file'},screen:'one'};
+ const video={muted:false,volume:1},track={kind:'audio'},info={video,track,guest:true,prepared:true,source:{type:'file'},screen:'one'};
  let player;
  try{
-  player=createSpatialAudio({getInfo:()=>info,toast(){}});
+  player=createSpatialAudio({getInfo:()=>info,toast(){},makeRenderer:async()=>({master:audioNode(),input:audioNode(),engine:'spectral',setMode(){},dispose(){}})});
   await modeButtons[2].onclick();assert.equal(contexts.length,1);assert.deepEqual(contexts[0].stream.tracks,[track]);assert.equal(video.muted,true);
   player.volume(.4);assert.equal(video.volume,.4);
   await modeButtons[0].onclick();assert.equal(video.muted,false);assert.equal(contexts[0].closed,true);
-  Object.assign(info,{source:{type:'url'},track:null,cors:false});await modeButtons[2].onclick();assert.equal(contexts.length,1);
+  Object.assign(info,{source:{type:'url'},guest:false,track:null,cors:false});await modeButtons[2].onclick();assert.equal(contexts.length,1);
   Object.assign(info,{source:{type:'youtube'},cors:true});await modeButtons[2].onclick();assert.equal(contexts.length,1);
   Object.assign(info,{source:{type:'url'},cors:true});await modeButtons[1].onclick();assert.equal(contexts[1].element,video);assert.equal(video.volume,1);
   await modeButtons[0].onclick();assert.equal(contexts[1].closed,undefined);assert.equal(player.dispose(),true);assert.equal(video.volume,.4);

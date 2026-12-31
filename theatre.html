@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=337">
+<link rel="stylesheet" href="theatre.css?v=338">
 </head>
 <body>
 <main id="cinema">
@@ -117,13 +117,19 @@
 <dialog id="audioPanel" class="theatre-panel">
  <div class="row"><h2>Immersive audio</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
  <div class="audio-modes">
-  <button data-mode="stereo" aria-pressed="true"><strong>Original</strong><small>Unprocessed stereo</small></button>
-  <button data-mode="cinema" aria-pressed="false"><strong>Cinema</strong><small>Wide binaural speakers</small></button>
-  <button data-mode="orbit" aria-pressed="false"><strong>Orbit 8D</strong><small>Sound moves around you</small></button>
+  <button data-mode="stereo" aria-pressed="true"><strong>Original</strong><small>Unprocessed audio</small></button>
+  <button data-mode="cinema" aria-pressed="false"><strong>Cinema 3D</strong><small>Adaptive surround field</small></button>
+  <button data-mode="orbit" aria-pressed="false"><strong>Orbit 8D</strong><small>Moving surround field</small></button>
  </div>
- <label for="spatialIntensity">Immersion strength</label><input id="spatialIntensity" type="range" min="0" max="1" value=".75" step=".05">
- <label for="orbitSpeed">Orbit speed</label><input id="orbitSpeed" type="range" min=".4" max="1.7" value="1" step=".1">
- <p id="audioStatus" role="status"></p><small>Headphones recommended. A stereo mix creates a virtual sound field, not separate movie objects. Voice chat stays unchanged.</small>
+ <div class="audio-controls">
+  <label for="spatialIntensity">Immersion strength</label><input id="spatialIntensity" type="range" min="0" max="1" value=".88" step=".02">
+  <label for="ambientDetail">Ambient detail</label><input id="ambientDetail" type="range" min="0" max="1" value=".7" step=".05">
+  <label for="bassImpact">Bass impact</label><input id="bassImpact" type="range" min="0" max="1" value=".6" step=".05">
+  <label for="roomDepth">Room depth</label><input id="roomDepth" type="range" min="0" max="1" value=".48" step=".04">
+  <label for="orbitSpeed">Orbit speed</label><input id="orbitSpeed" type="range" min=".4" max="1.7" value="1" step=".1">
+ </div>
+ <label class="check"><input id="dialogueLock" type="checkbox" checked> Keep centered dialogue in front during orbit</label>
+ <p id="audioStatus" role="status"></p><small>Headphones recommended. Adaptive surround estimates direct sound, bass and ambience from the mix; it cannot recover original studio objects. Voice chat stays unchanged.</small>
 </dialog>
 <dialog id="filmPanel" class="theatre-panel">
  <div class="row"><h2>Film preview</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
@@ -134,5 +140,5 @@
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=337"></script>
+<script type="module" src="theatre.js?v=338"></script>
 </body></html>
