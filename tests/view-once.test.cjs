@@ -61,3 +61,21 @@ test('sender cannot call claim endpoint',async()=>{
  const s=setup(()=>capable());s.context.currentUser={id:'sender'};
  await s.context.window.twOpenOnce(s.message,s.button());assert.equal(s.requests.length,0);
 });
+
+test('logout during preflight prevents a subsequent claim',async()=>{
+ const s=setup(()=>{s.context.sessionVersion++;s.context.currentUser=null;return capable()});
+ await s.context.window.twOpenOnce(s.message,s.button());
+ assert.equal(s.requests.filter(r=>r.id).length,0);assert.equal(s.dialogs.length,0);
+});
+test('deletion during preflight prevents a subsequent claim',async()=>{
+ const s=setup(()=>{s.map.delete('id');return capable()});
+ await s.context.window.twOpenOnce(s.message,s.button());
+ assert.equal(s.requests.filter(r=>r.id).length,0);assert.equal(s.dialogs.length,0);
+});
+test('a second device sees a consumed message without getting a viewer',async()=>{
+ const s=setup(b=>b.action?capable():Response.json({code:'already_opened_or_expired'},{status:410}));
+ s.context.loadMessages=async()=>s.map.set('id',{...s.message,view_once_opened_at:new Date().toISOString()});
+ await s.context.window.twOpenOnce(s.message,s.button());
+ await s.context.window.twOpenOnce(s.message,s.button());
+ assert.equal(s.requests.filter(r=>r.id).length,1);assert.equal(s.dialogs.length,0);
+});

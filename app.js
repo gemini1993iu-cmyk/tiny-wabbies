@@ -185,7 +185,8 @@ async function twOnceRequest(body){
 }
 window.twOnceReady=async()=>{
  const r=await twOnceRequest({action:'capabilities'});
- if(!r.ok||(await r.json().catch(()=>null))?.version!==2)throw Error('View-once service needs the updated Supabase SQL and Edge Function.');
+ if(r.status===401)throw Error('Session could not be verified. Try again.');
+ if(!r.ok||(await r.json().catch(()=>null))?.version!==2)throw Error('View once is temporarily unavailable. Please try again.');
 };
 function twOnceRefresh(){renderSignature='';void renderMessages().catch(console.warn)}
 let tw323Revision=0,tw323Changes=new Map(),tw323Timer=0,tw323Frame=0,tw323Connected=false;
@@ -221,12 +222,13 @@ async function tw118Load() {
     }
 
     const recent=new Set(data.map(m=>m.id));
-    const olderOnce=[...messageMap.values()].filter(m=>m.view_once_path&&!m.deleted_at&&!m.view_once_opened_at&&!twOnceExpired(m)&&!recent.has(m.id)).map(m=>m.id);
+    const olderOnce=[...messageMap.values()].filter(m=>m.view_once_path&&!m.deleted_at&&((!m.view_once_opened_at&&!twOnceExpired(m))||m.id===twOnceViewer?.dataset.messageId)&&!recent.has(m.id)).map(m=>m.id);
     for(let i=0;i<olderOnce.length;i+=100){
         const ids=olderOnce.slice(i,i+100), q=await db.from('messages').select('*').in('id',ids);
         if(version!==sessionVersion)return;
         if(!q.error){const found=new Map(q.data.map(m=>[m.id,m]));for(const id of ids)if((tw323Changes.get(id)||0)<=revision){if(found.has(id))messageMap.set(id,found.get(id));else messageMap.delete(id)}}
     }
+    if(twOnceViewer){const active=messageMap.get(twOnceViewer.dataset.messageId);if(!active||active.deleted_at)twOnceClose()}
     window.twPushRows?.(data);
     await renderMessages();
     if($('chat-error').textContent.startsWith('Could not load messages'))$('chat-error').textContent='';
@@ -937,7 +939,7 @@ function w6Button(label,fn){const b=document.createElement('button');b.type='but
 function w6Summary(m){return !m?'Original message · tap to load':m.deleted_at?'Deleted message':m.view_once_path?'View-once '+(m.media_type==='video'?'video':'photo'):m.content||m.file_name||m.media_type||'Attachment';}
 function w6Error(error){$('chat-error').textContent=error.message||String(error);}
 function w6Reply(m){w6ReplyId=m?.id||null;const el=$('w6-reply');el.replaceChildren();el.hidden=!m;if(m){const t=document.createElement('span');t.textContent='Replying to · '+w6Summary(m);el.append(t,w6Button('×',()=>w6Reply(null)));$('message-input').focus();}}
-function w6SaveDraft(){if(currentUser)try{localStorage.setItem('w6-draft-'+currentUser.id,$('message-input').value);}catch{}}
+function w6SaveDraft(){if(currentUser&&!window.twOnceFile)try{localStorage.setItem('w6-draft-'+currentUser.id,$('message-input').value);}catch{}}
 function w6Restore(){try{$('message-input').value=localStorage.getItem('w6-draft-'+currentUser.id)||'';}catch{} }
 $('message-input').addEventListener('input',w6SaveDraft);
 async function w6Sync(){if(!currentUser)return;const uid=currentUser.id;const [stars,pin]=await Promise.all([db.from('wabbie_stars').select('message_id'),db.from('wabbie_pin').select('message_id').eq('slot',1).maybeSingle()]);if(currentUser?.id!==uid)return;if(!stars.error)w6Stars=new Set(stars.data.map(x=>x.message_id));if(!pin.error){const el=$('w6-pin');el.replaceChildren();el.hidden=!pin.data?.message_id;if(!el.hidden){const id=pin.data.message_id;el.append(w6Button('⌖ '+w6Summary(messageMap.get(id)),()=>w6Jump(id)),w6Button('×',()=>w6Pin(null)));}}}
@@ -959,7 +961,7 @@ function irisNetwork(){const el=$('iris-network');el.hidden=navigator.onLine;el.
 function formatLastActive(value){const d=new Date(value),n=new Date();const day=x=>Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())/86400000;const age=day(n)-day(d),time=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});return age===0?time:age>0&&age<=7?d.toLocaleDateString([],{weekday:'long'})+' at '+time:d.toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})+' at '+time;}
 
 
-$('message-form').onsubmit=e=>{e.preventDefault();if(!currentUser||sending)return;if(window.twRouteMention?.(e))return;if(selectedFiles.length)return (window.twSendAttachments||twLegacySend)(e);return (window.twSendText||twLegacySend)(e)};
+$('message-form').onsubmit=e=>{e.preventDefault();if(!currentUser||sending)return;if(selectedFiles.length)return (window.twSendAttachments||twLegacySend)(e);if(window.twRouteMention?.(e))return;return (window.twSendText||twLegacySend)(e)};
 
 window.addEventListener('online',()=>{if(currentUser){tw123Audit=0;void loadMessages();void refreshActivity()}});
 window.addEventListener('pageshow',e=>{if(e.persisted&&currentUser){tw123Audit=0;void loadMessages()}});
@@ -976,6 +978,8 @@ window.twOpenOnce=async(m,b)=>{
  try{
   await window.twOnceReady();
   if(version!==sessionVersion||currentUser?.id!==uid)return;
+  const fresh=messageMap.get(id);
+  if(!fresh||fresh.deleted_at||fresh.view_once_opened_at||twOnceExpired(fresh))return;
   const response=await twOnceRequest({id,version:2});
   if(!response.ok){
    if(response.status===410){terminal=true;throw Error('This view-once media is no longer available.');}
@@ -990,7 +994,7 @@ window.twOpenOnce=async(m,b)=>{
   if(type.startsWith('multipart/form-data')){
    const form=await response.formData();blob=form.get('media');caption=String(form.get('caption')||'');
   }
-  if(version!==sessionVersion||currentUser?.id!==uid||messageMap.get(id)?.deleted_at)return;
+  if(version!==sessionVersion||currentUser?.id!==uid||!messageMap.has(id)||messageMap.get(id).deleted_at)return;
   if(!(blob instanceof Blob)||!blob.size||!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(blob.type))throw Error('Media could not be displayed.');
   url=URL.createObjectURL(blob);
   dialog=document.createElement('dialog');dialog.className='tw331-view';dialog.dataset.messageId=id;dialog.setAttribute('aria-label','View-once media');
@@ -1014,7 +1018,7 @@ window.twOpenOnce=async(m,b)=>{
    if(version!==sessionVersion||currentUser?.id!==uid)return;
    const row=messageMap.get(id)||m;
    for(const tile of $('messages').querySelectorAll('article[data-message-id="'+id+'"] .tw331-once')){const next=twOnceTile(row);tile.replaceWith(next)}
-   twOnceRefresh();void loadMessages();
+   twOnceRefresh();if(!terminal)void loadMessages();
   }
  }
 };

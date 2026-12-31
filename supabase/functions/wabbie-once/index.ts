@@ -28,9 +28,9 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") return json("invalid_request", 400);
     if (body.action === "cleanup") {
-      if (token !== service) return json("forbidden", 403);
-      const { data, error } = await admin.rpc("tw_once_cleanup_candidates");
-      if (error) return json("cleanup_failed", 503);
+      if (!uuid.test(token)) return json("forbidden", 403);
+      const { data, error } = await admin.rpc("tw_once_cleanup_candidates", {ticket_id: token});
+      if (error) return error.code==="42501" ? json("forbidden",403) : json("cleanup_failed",503);
       const paths = (data || []).map((x: {path:string}) => x.path);
       if (paths.length) {
         const result = await admin.storage.from("wabbie-once").remove(paths);
@@ -50,7 +50,12 @@ Deno.serve(async (req) => {
     }
     if (body.version !== 2) return json("update_required", 426);
     if (typeof body.id !== "string" || !uuid.test(body.id)) return json("invalid_request", 400);
-    const { data: m, error } = await admin.from("messages")
+    // Apply the same per-member visibility policy as the chat, including cleared chats.
+    const caller = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+      global: { headers: { Authorization: auth } },
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+    const { data: m, error } = await caller.from("messages")
       .select("id,sender_id,view_once_path,view_once_opened_at,deleted_at,created_at,media_type,file_name")
       .eq("id", body.id).maybeSingle();
     if (error) return json("temporarily_unavailable", 503);
@@ -71,7 +76,13 @@ Deno.serve(async (req) => {
     const claim = claimed.data?.[0];
     if (!claim || claim.path !== m.view_once_path) return json("already_opened_or_expired", 410);
     // Failure to delete cannot resurrect the message; scheduled cleanup retries it.
-    try { await admin.storage.from("wabbie-once").remove([claim.path]); } catch { /* cleanup retries */ }
+    const remove = admin.storage.from("wabbie-once").remove([claim.path])
+      .then(({error}) => { if (error) console.warn("View-once cleanup pending"); })
+      .catch(() => console.warn("View-once cleanup pending"));
+    // Do not delay delivery of the winning response while Storage deletes the file.
+    const runtime = (globalThis as typeof globalThis & {EdgeRuntime?: {waitUntil(p: Promise<unknown>): void}}).EdgeRuntime;
+    if (runtime) runtime.waitUntil(remove);
+    else await remove;
     const form = new FormData();
     form.append("media", new Blob([blob], {type:mime}), "view-once");
     form.append("caption", claim.caption || "");
