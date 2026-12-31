@@ -15,6 +15,9 @@ function fixture(){
  }
  for(const [,id] of html.matchAll(/ id="([^"]+)"/g))elements[id]=make();
  const sandbox=vm.createContext({URL,crypto,Date,MediaStream:class {},setTimeout(){},clearTimeout(){},
+  createIntelligence:()=>({reset(){},sourceChanged(){},youtubeTitle(){}}),
+  createSpatialAudio:()=>({dispose(){return false},refresh(){},volume(){},resume(){}}),
+  createPreviews:()=>({reset(){},packet(){}}),
   document:{getElementById:id=>elements[id],createElement:make,querySelector:make,querySelectorAll:()=>[]},
   window:{addEventListener(){}}});
  const run=s=>vm.runInContext(s,sandbox);
@@ -29,7 +32,7 @@ test('All theatre controls have DOM targets and icons',()=>{
  const ids=Array.from(html.matchAll(/ id="([^"]+)"/g),m=>m[1]);
  assert.equal(new Set(ids).size,ids.length);
  const {run}=fixture();
- for(const [,id] of source.matchAll(/(?:\$|click)\('([\w-]+)'/g))assert.ok(ids.includes(id),id);
+ for(const [,id] of [source,...['theatre-intelligence.js','theatre-audio.js','theatre-preview.js'].map(p=>fs.readFileSync(p,'utf8'))].join('\n').matchAll(/(?:\$|click)\('([\w-]+)'/g))assert.ok(ids.includes(id),id);
  for(const [,key] of html.matchAll(/data-icon="([^"]+)"/g))assert.ok(run('paths.'+key),key);
 });
 test('Recognizes YouTube IDs without accepting lookalike domains or unsafe protocols',()=>{

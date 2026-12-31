@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=336">
+<link rel="stylesheet" href="theatre.css?v=337">
 </head>
 <body>
 <main id="cinema">
@@ -40,9 +40,12 @@
   <audio id="voice" autoplay></audio>
   <div id="waiting" hidden><strong id="waitingTitle"></strong><p id="waitingHint"></p></div>
   <div id="pops" aria-live="polite"></div>
+  <button id="previewCard" hidden aria-label="Open film details"><img id="previewPoster" alt="" hidden><span><strong id="previewTitle"></strong><small id="previewYear"></small></span></button>
+  <div id="subtitles" hidden aria-label="Subtitles"></div>
   <button id="unlock" class="accent" hidden>Tap to enable playback</button>
   <button id="peek" data-icon="chat" title="Open conversation" hidden></button>
   <div id="dock" hidden>
+   <div id="seekPreview" hidden><img id="previewImage" alt="Frame preview" hidden><span id="previewTime">0:00</span></div>
    <div class="row timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1" step=".1" value="0" aria-label="Video position"><span id="duration">0:00</span></div>
    <div class="row controls">
     <button id="play" data-icon="play" title="Play together"></button>
@@ -51,6 +54,8 @@
     <button id="speaker" data-icon="volume" title="Mute film"></button>
     <input id="volume" type="range" min="0" max="1" step=".01" value="1" aria-label="Film volume">
     <span class="space"></span>
+    <button id="cc" title="Subtitles" aria-label="Subtitles" aria-pressed="false">CC</button>
+    <button id="spatial" title="Immersive audio" aria-label="Immersive audio" aria-pressed="false">8D</button>
     <button id="emote" data-icon="smile" title="Send reaction"></button>
     <button id="ratio" data-icon="ratio" title="Aspect ratio"></button>
     <button id="pip" data-icon="pip" title="Picture in picture"></button>
@@ -71,6 +76,7 @@
  <div class="people"><div id="me"></div><div id="other"></div></div>
  <div class="info"><strong id="title">Private cinema</strong><small id="status" role="status"></small></div>
  <button id="count" hidden></button>
+ <button id="filmInfo" data-icon="info" title="Film details" disabled></button>
  <button id="source" data-icon="folder" title="Screening options"></button>
  <button id="rate" data-icon="star" title="Movie ratings"></button>
  <button id="request" data-icon="hand" title="Ask for a pause"></button>
@@ -92,8 +98,41 @@
  <h2>Rate this movie</h2><div class="row" id="rating"></div><p id="scores"></p><button onclick="this.closest('dialog').close()">Done</button>
 </dialog>
 <dialog id="aspect"><h2>Aspect ratio</h2><div id="fits"></div><button onclick="this.closest('dialog').close()">Close</button></dialog>
+<dialog id="ccPanel" class="theatre-panel">
+ <div class="row"><h2>Subtitles</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <label class="check"><input id="ccAuto" type="checkbox"> Automatically identify and load subtitles</label>
+ <form id="ccForm">
+  <label for="ccQuery">Movie, series or IMDb ID</label>
+  <div class="row"><input id="ccQuery" placeholder="Search title or IMDb ID" maxlength="180" required><button class="accent">Search</button></div>
+  <div class="row field-pair"><label>Season <input type="number" id="ccSeason" min="0" max="999" placeholder="—"></label><label>Episode <input type="number" id="ccEpisode" min="1" max="9999" placeholder="—"></label></div>
+ </form>
+ <label for="ccLang">Subtitle language</label><select id="ccLang"></select>
+ <p id="ccStatus" role="status"></p>
+ <div id="ccResults" class="result-list"></div>
+ <div id="ccTracks" class="result-list"></div>
+ <div class="row"><button id="ccToggle" disabled>Turn subtitles on</button><label class="delay">Delay (s)<input id="ccDelay" type="number" min="-120" max="120" step=".25" value="0"></label></div>
+ <label class="import-label" for="ccImport">Import subtitle file (.srt, .vtt, .ass)</label><input id="ccImport" type="file" accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt">
+ <small>Search uses Cinemeta and the OpenSubtitles add-on. Only title, episode and optional file fingerprint/size are sent; no video is uploaded. Disable automatic lookup any time. For YouTube’s own captions, use its CC control.</small>
+</dialog>
+<dialog id="audioPanel" class="theatre-panel">
+ <div class="row"><h2>Immersive audio</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <div class="audio-modes">
+  <button data-mode="stereo" aria-pressed="true"><strong>Original</strong><small>Unprocessed stereo</small></button>
+  <button data-mode="cinema" aria-pressed="false"><strong>Cinema</strong><small>Wide binaural speakers</small></button>
+  <button data-mode="orbit" aria-pressed="false"><strong>Orbit 8D</strong><small>Sound moves around you</small></button>
+ </div>
+ <label for="spatialIntensity">Immersion strength</label><input id="spatialIntensity" type="range" min="0" max="1" value=".75" step=".05">
+ <label for="orbitSpeed">Orbit speed</label><input id="orbitSpeed" type="range" min=".4" max="1.7" value="1" step=".1">
+ <p id="audioStatus" role="status"></p><small>Headphones recommended. A stereo mix creates a virtual sound field, not separate movie objects. Voice chat stays unchanged.</small>
+</dialog>
+<dialog id="filmPanel" class="theatre-panel">
+ <div class="row"><h2>Film preview</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <div id="filmHero"><img id="filmPoster" hidden alt=""><div><h3 id="filmName"></h3><small id="filmYear"></small><p id="filmDescription"></p></div></div>
+ <button id="filmSearch" class="accent">Find or correct title</button>
+ <small>Movie information from Cinemeta when a match is found.</small>
+</dialog>
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=336"></script>
+<script type="module" src="theatre.js?v=337"></script>
 </body></html>

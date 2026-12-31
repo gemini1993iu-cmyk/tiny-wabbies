@@ -1,6 +1,11 @@
 import {createPeer} from './theatre-peer.js?v=336';
-const $=id=>document.getElementById(id), root=$('cinema'),video=$('video'),aside=document.querySelector('aside');
+import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
+import {createSpatialAudio} from './theatre-audio.js?v=337';
+import {createPreviews} from './theatre-preview.js?v=337';
+const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
+let video=$('video'),corsReady=false;
 const paths={
+ info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 11v6M12 7h.1',
  film:'M3 10h18v10H3zM3 10 2 6l18-4 1 4zM8 5l3 3M14 4l3 3',
  invite:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M18 7v6m-3-3h6',
  calendar:'M3 5h18v16H3zM7 3v4m10-4v4M3 10h18M8 15h2m4 0h2',
@@ -77,7 +82,7 @@ function apply(next){
   remoteInfo={};messages.clear();$('log').replaceChildren();replyTo(null);$('peek').hidden=true;
   stopFilm();
   restoreChat().catch(error);
-  if(room.source)loadFilm(room.screening).catch(error);
+  if(room.source){intelligence.sourceChanged(room.screening,room.source);loadFilm(room.screening).catch(error);}
  }else if(old.playing!==room.playing||old.stalled.length!==room.stalled.length||Math.abs(old.seconds-room.seconds)>1) sync();
  if(room.source?.type==='file'&&present())connect();
  render();
@@ -106,6 +111,7 @@ function packet({payload:p}){
   if(p.mic||mic||room.source?.type==='file')connect();
   if(fresh||p.mic!==lastPeer){lastPeer=p.mic;render()}
  }
+ previews.packet(p);
  if(p.rtc)connect().then(()=>peer?.accept(p.rtc)).catch(error);
 }
 let pending, generation=0,iceCache;
@@ -113,6 +119,7 @@ function resetPeer(){
  generation++;pending=null;peer?.close();peer=null;linkState='';stats='';
  film=new MediaStream();$('voice').srcObject=null;
  if(video.srcObject)video.srcObject=null;
+ spatial.refresh();
  if(guest())prepared=false;
 }
 async function servers(){
@@ -159,6 +166,7 @@ async function publish(){
 function attachRemote(){
  if(!guest()||!film.getVideoTracks().length)return;
  if(video.srcObject!==film)video.srcObject=film;
+ spatial.refresh();
  prepared=linkState==='connected';sync();render();
 }
 function lost(){
@@ -194,15 +202,15 @@ function direct(value){
  }
  return {type:'url',url:u.href,name:(u.pathname.split('/').pop()||host).slice(0,180)};
 }
-function inspect(url){
- const probe=document.createElement('video');probe.preload='auto';probe.playsInline=true;
+function inspect(url,cors=false,timeout=18000){
+ const probe=document.createElement('video');probe.preload=cors?'metadata':'auto';probe.playsInline=true;if(cors)probe.crossOrigin='anonymous';
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>done(false),18000);
+  const timer=setTimeout(()=>done(false),timeout);
   function done(ok){
-   clearTimeout(timer);probe.onloadeddata=probe.onerror=null;probe.removeAttribute('src');probe.load();
+   clearTimeout(timer);probe.onloadeddata=probe.onloadedmetadata=probe.onerror=null;probe.removeAttribute('src');probe.load();
    if(ok)resolve();else reject(Error('Unable to play this source. Try an H.264 MP4 or a direct video URL.'));
   }
-  probe.onloadeddata=()=>done(probe.videoWidth>0&&Number.isFinite(probe.duration)&&probe.duration>0);
+  probe[cors?'onloadedmetadata':'onloadeddata']=()=>done(probe.videoWidth>0&&Number.isFinite(probe.duration)&&probe.duration>0);
   probe.onerror=()=>done(false);probe.src=url;
  });
 }
@@ -217,7 +225,7 @@ async function choose(input){
   const local=input instanceof File;
   if(local&&!(video.captureStream||video.mozCaptureStream))throw Error('This browser cannot host files. Try desktop Chrome or Edge.');
   const src=local?{type:'file',name:input.name.slice(0,200),size:input.size}:direct(input);
-  if(local)url=URL.createObjectURL(input);
+  if(local){url=URL.createObjectURL(input);const hash=await movieHash(input).catch(()=>null);if(hash)src.hash=hash;if(resume&&room.source.hash&&hash!==room.source.hash)throw Error('This file is not the original screening file.');}
   if(src.type!=='youtube')await inspect(url||src.url);
   if(!live||room.screening!==initial)throw Error('Screening changed. Select your source again.');
   if(resume){
@@ -238,11 +246,13 @@ window.ondragover=e=>{e.preventDefault();root.classList.add('drag')};
 window.ondragleave=()=>root.classList.remove('drag');
 window.ondrop=e=>{e.preventDefault();root.classList.remove('drag');if(e.dataTransfer.files.length)choose(e.dataTransfer.files[0]).catch(error)};
 function stopFilm(){
+ youtubeName='';intelligence.reset();previews.reset();const replaceVideo=spatial.dispose();corsReady=false;
  failure='';$('waiting').hidden=true;waiting=false;clearTimeout(bufferTimer);prepared=false;
  $('stars').close();player?.destroy?.();player=null;$('embed').replaceChildren();
  capture?.getTracks().forEach(t=>t.stop());capture=null;publish().catch(error);
  video.onwaiting=video.oncanplay=video.onerror=video.onended=video.onloadeddata=null;
- video.pause();video.srcObject=null;video.removeAttribute('src');video.load();
+ video.pause();video.srcObject=null;video.removeAttribute('src');video.removeAttribute('crossorigin');video.load();
+ if(replaceVideo){const old=video;video=old.cloneNode(false);old.replaceWith(video);video.volume=+$('volume').value;}
  if(objectURL)URL.revokeObjectURL(objectURL);
  objectURL=null;video.hidden=true;video.style.cssText='';
  $('welcome').hidden=false;$('embed').hidden=$('dock').hidden=$('unlock').hidden=$('reactions').hidden=true;
@@ -259,17 +269,22 @@ async function youtube(src,id){
  if(id!==room?.screening)return;
  const box=document.createElement('div');$('embed').append(box);
  player=new YT.Player(box,{videoId:src.id,playerVars:{playsinline:1,origin:location.origin,controls:1,disablekb:1},events:{
-  onReady:()=>{if(id===room?.screening){prepared=true;render();sync()}},
+  onReady:()=>{if(id===room?.screening){prepared=true;youtubeTitle();render();sync()}},
   onError:e=>{prepared=false;failed('YouTube cannot embed this video ('+e.data+'). Choose another link.')},
   onAutoplayBlocked:()=>{$('unlock').hidden=false},
   onStateChange:({data})=>{
    if(id!==room?.screening)return;
-   if(data===0)ended();
+   youtubeTitle();if(data===0)ended();
    if(data===3)buffer(true);
    if(data===1||data===5||data===2)buffer(false);
    if(data===1&&!running())player.pauseVideo();
   }
  }});
+}
+function youtubeTitle(){
+ if(youtubeName)return;
+ // Best-effort title from the embed, never a prerequisite for playback.
+ try{const title=player?.getVideoData?.()?.title;if(title){youtubeName=String(title).slice(0,180);updateFilmPreview(null,null);intelligence.youtubeTitle(youtubeName)}}catch{}
 }
 function failed(msg){
  failure=msg;prepared=false;toast(msg);$('status').textContent=msg;
@@ -278,6 +293,7 @@ function failed(msg){
 async function loadFilm(id){
  failure='';
  const src=room.source;
+ if(src.type==='youtube'){youtubeName='';updateFilmPreview(null,null);}
  $('welcome').hidden=true;$('dock').hidden=false;
  if(src.type==='youtube'){
   root.classList.add('youtube');$('embed').hidden=false;
@@ -291,7 +307,19 @@ async function loadFilm(id){
   }
   objectURL=URL.createObjectURL(selected);selected=null;
  }
- video.onerror=()=>failed('Video unavailable on this device. Check the format or link.');
+ // Only attach Web Audio to a direct source that has independently passed a CORS load.
+ if(src.type==='url'){
+  const supported=await inspect(direct(src.url).url,true,6500).then(()=>true,()=>false);
+  if(id!==room?.screening||!live)return;
+  corsReady=supported;if(corsReady)video.crossOrigin='anonymous';
+ }
+ video.onerror=()=>{
+  if(id!==room?.screening)return;
+  if(src.type==='url'&&corsReady&&!prepared){
+   corsReady=false;video.removeAttribute('crossorigin');video.src=direct(src.url).url;return;
+  }
+  failed('Video unavailable on this device. Check the format or link.');
+ };
  video.onended=ended;
  video.onwaiting=()=>buffer(true);
  video.oncanplay=()=>buffer(false);
@@ -301,7 +329,7 @@ async function loadFilm(id){
    try{
     capture=(video.captureStream||video.mozCaptureStream).call(video);
     if(!capture.getVideoTracks().length)throw Error();
-    capture.onaddtrack=()=>publish().catch(error);
+    capture.onaddtrack=()=>{spatial.refresh();publish().catch(error)};
     await publish();beat();connect();
    }catch{return failed('Cannot stream this file on this device. Try desktop Chrome or Edge.')}
   }
@@ -363,24 +391,24 @@ function sync(){
  }
 }
 click('unlock',()=>{
- $('unlock').hidden=true;
+ spatial.resume();$('unlock').hidden=true;
  if(player&&running())player.playVideo();
  if(video.srcObject||running()&&!player)enable(video);
  if($('voice').srcObject)enable($('voice'));
 });
 click('ready',()=>{
- if(video.srcObject)enable(video);
+ spatial.resume();if(video.srcObject)enable(video);
  if($('voice').srcObject)enable($('voice'));
  return command('ready',!room.ready.includes(me.id));
 });
-click('play',()=>command(room.playing?'pause':'play'));
+click('play',()=>{spatial.resume();return command(room.playing?'pause':'play')});
 function seek(sec){return command('seek',Math.min(Math.max(sec,0),Math.max(0,duration()-.1))).then(sync)}
 $('seek').oninput=()=>{seeking=true;$('elapsed').textContent=clock(+$('seek').value)};
 $('seek').onchange=()=>{seeking=false;seek(+$('seek').value).catch(error)};
 $('seek').onblur=()=>{seeking=false};
 click('back',()=>seek(position()-10));click('skip',()=>seek(position()+10));
 function volume(n){
- $('volume').value=n;video.volume=n;
+ $('volume').value=n;spatial.volume(n);
  player?.setVolume?.(n*100);
  icon($('speaker'),n?'volume':'silent',n?'Mute film':'Unmute film');
 }
@@ -400,7 +428,7 @@ let hide;
 function wake(){
  root.classList.remove('sleep');clearTimeout(hide);
  if(running()&&!player)hide=setTimeout(()=>{
-  if(!running()||!$('reactions').hidden||seeking)return;
+  if(!running()||!$('reactions').hidden||seeking||!$('seekPreview').hidden)return;
   if($('dock').contains(document.activeElement))document.activeElement.blur();
   root.classList.add('sleep');
  },3100);
@@ -526,7 +554,8 @@ function render(){
  const src=room.source,yt=src?.type==='youtube',ready=room.ready.includes(me.id);
  $('hello').textContent='Welcome, '+me.display_name;
  $('sub').textContent=src?.type==='file'&&mine()&&!objectURL?'Reselect '+src.name+' to resume.':'Movie night with '+other.display_name;
- $('title').textContent=src?.name||'Private cinema';
+ $('title').textContent=filmMeta?.name||youtubeName||src?.name||'Private cinema';
+ $('filmInfo').disabled=!src;refreshPreviewCard();
  $('entry').hidden=false;$('clear').hidden=!src;$('rate').disabled=!src;
  $('me').classList.toggle('set',ready);$('other').classList.toggle('set',room.ready.includes(other.id)&&present());
  $('ready').setAttribute('aria-pressed',String(ready));
@@ -541,7 +570,7 @@ function render(){
 function tick(){
  if(!live||!room)return;
  if(!present()&&lastBeat)lost();
- updateControls();
+ updateControls();refreshPreviewCard();
  const connected=present()&&remote;
  root.classList.toggle('online',!!connected);
  $('signal').textContent=!remote?'Reconnecting':!connected?'Solo':linkState&&linkState!=='connected'?'Connecting':stats||'Together';
@@ -592,4 +621,35 @@ async function init(){
  window.addEventListener('pagehide',()=>{send({bye:true});live=false;stopMic();resetPeer();stopFilm()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }
+// Media enhancements are personal to each device; only the local file hash and
+// on-demand guest preview frames use the existing private screening channel.
+let filmMeta=null,filmHint=null,youtubeName='';
+function mediaInfo(){
+ return {video,source:room?.source,screen:room?.screening,prepared,cors:corsReady,
+  guest:guest(),track:(guest()?film:capture)?.getAudioTracks()[0]||null,
+  url:guest()?null:objectURL||video.currentSrc,duration:duration()};
+}
+function updateFilmPreview(meta,hint){
+ filmMeta=meta;filmHint=hint;
+ const src=room?.source;
+ const poster=meta?.poster||(src?.type==='youtube'?'https://i.ytimg.com/vi/'+src.id+'/mqdefault.jpg':'');
+ const name=meta?.name||youtubeName||src?.name||'Film preview';
+ const episode=hint?.episode!=null?'S'+hint.season+' · E'+hint.episode:'';
+ const year=[meta?.year,episode,meta?.rating?'IMDb '+meta.rating:null].filter(Boolean).join(' · ');
+ for(const id of ['filmPoster','previewPoster']){
+  const el=$(id);el.hidden=!poster;if(poster){if(el.getAttribute('src')!==poster)el.src=poster;el.referrerPolicy='no-referrer';}else el.removeAttribute('src');
+ }
+ $('filmName').textContent=$('previewTitle').textContent=name;$('filmYear').textContent=$('previewYear').textContent=year;
+ $('filmDescription').textContent=meta?.description||(src?.type==='youtube'?'YouTube screening. Use Find or correct title to look up a film or episode.':'No confirmed movie information yet. Search or correct the title.');
+ $('title').textContent=src?name:'Private cinema';refreshPreviewCard();
+}
+function refreshPreviewCard(){
+ $('previewCard').hidden=!(room?.source&&(filmMeta||room.source.type==='youtube')&&!room.playing&&position()<1&&!$('dock').hidden);
+}
+click('filmInfo',()=>{if(room?.source){updateFilmPreview(filmMeta,filmHint);$('filmPanel').showModal()}});
+click('previewCard',()=>{$('filmInfo').click()});
+click('filmSearch',()=>{$('filmPanel').close();$('cc').click()});
+const intelligence=createIntelligence({position,video:()=>video,toast,canShow:()=>!!room?.source&&prepared&&!$('dock').hidden,onMeta:updateFilmPreview});
+const spatial=createSpatialAudio({getInfo:mediaInfo,toast});
+const previews=createPreviews({getInfo:mediaInfo,send,clock});
 init().catch(e=>{$('sub').textContent=e.message;$('hello').textContent='Wabby Theatre'});

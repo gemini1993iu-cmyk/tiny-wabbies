@@ -35,6 +35,13 @@ try{
   await p.route('**/*',route=>{
    const u=new URL(route.request().url()),path=u.pathname.slice(1);
    if(u.hostname==='localhost'&&/^theatre[-.\w]+$/.test(path))return route.fulfill({path});
+   if(u.hostname==='v3-cinemeta.strem.io'){
+    const m={id:'tt1234567',type:'movie',name:'Wabbie Test',releaseInfo:'2026',description:'Synthetic screening'};
+    const result=path.startsWith('meta/')?{meta:m}:path.startsWith('catalog/movie/')?{metas:[m]}:{metas:[]};
+    return route.fulfill({json:result,headers:{'access-control-allow-origin':'*'}});
+   }
+   if(u.hostname==='opensubtitles-v3.strem.io')return route.fulfill({json:{subtitles:[{id:'synthetic',lang:'eng',url:'https://subs.test/wabbie.srt',subtitleFileName:'Synthetic.srt'}]},headers:{'access-control-allow-origin':'*'}});
+   if(u.hostname==='subs.test')return route.fulfill({body:'1\n00:00:00,000 --> 00:00:25,000\nSynthetic subtitle',headers:{'access-control-allow-origin':'*','content-type':'text/plain'}});
    if(path.includes('wabbie-turn'))return route.fulfill({json:{iceServers:[{urls:'stun:127.0.0.1:3333'}]},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
    return route.abort();
   });
@@ -64,11 +71,26 @@ try{
  await a.click('#invite');assert.match(invitations[0].content,/theatre.html/);
  await a.click('#calendar');await a.click('#plan button');await b.waitForSelector('#count');
  await b.click('#count');await b.click('#cancelPlan');
- await a.setInputFiles('#file',{name:'film.webm',mimeType:'video/webm',buffer:film});
+ await a.setInputFiles('#file',{name:'Wabbie.Test.2026.720p.webm',mimeType:'video/webm',buffer:film});
+ await a.waitForSelector('#cc.active');await b.waitForSelector('#cc.active');
+ await a.click('#filmInfo');assert.equal(await a.locator('#filmName').textContent(),'Wabbie Test');await a.locator('#filmPanel button[title="Close"]').click();
+ await a.waitForFunction(()=>document.querySelector('#video').readyState>=2);
+ await a.click('#spatial');await a.click('[data-mode="orbit"]');await a.waitForSelector('#spatial.active');
+ assert.equal(await a.locator('#video').evaluate(el=>el.muted),true);
+ await a.click('[data-mode="stereo"]');await a.locator('#audioPanel button[title="Close"]').click();
+ assert.equal(await a.locator('#video').evaluate(el=>el.muted),false);
+ const slider=await a.locator('#seek').boundingBox();await a.mouse.move(slider.x+slider.width*.35,slider.y+slider.height/2);
+ await a.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
+ assert.ok(await a.locator('#video').evaluate(el=>el.currentTime)<1);
  await a.click('#ready');await b.click('#ready');await b.click('#play');
  await b.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
  await a.waitForFunction(()=>document.querySelector('#video').currentTime>1);
- console.log('Decoded stream on guest');
+ await b.waitForFunction(()=>document.querySelector('#subtitles').textContent==='Synthetic subtitle');
+ await b.click('#spatial');await b.click('[data-mode="cinema"]');await b.waitForSelector('#spatial.active');
+ await b.click('[data-mode="stereo"]');await b.locator('#audioPanel button[title="Close"]').click();
+ await b.mouse.move(50,100);const guestSlider=await b.locator('#seek').boundingBox();await b.mouse.move(guestSlider.x+guestSlider.width*.65,guestSlider.y+guestSlider.height/2);
+ await b.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
+ console.log('Decoded stream, subtitles, audio graphs and scrub previews');
  await b.click('#skip');await a.waitForFunction(()=>document.querySelector('#video').currentTime>9);
  await b.click('#play');await a.waitForFunction(()=>document.querySelector('#video').paused);
  await b.click('#mic');await b.waitForSelector('#mic.active');
