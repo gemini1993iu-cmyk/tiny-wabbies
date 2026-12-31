@@ -33,7 +33,8 @@ for (const width of [390,1366]) test('view once at '+width+'px', async ({page})=
  await page.locator('button.tw331-once').click();
  await page.waitForSelector('.tw333-caption');
  assert.equal(await page.locator('.tw333-caption').innerText(),'Private synthetic caption');
- expect((await page.locator('dialog.tw331-view').boundingBox()).width).toBe(width);
+ // Check the final viewport dimensions after the dialog's entrance animation.
+ await expect.poll(async()=>await page.locator('dialog.tw331-view').boundingBox()).toMatchObject({x:0,y:0,width,height:820});
  await page.locator('dialog.tw331-view>button').click();
  await page.waitForSelector('dialog.tw331-view',{state:'detached'});
  await expect(page.locator('body')).not.toContainText('Private synthetic caption');
