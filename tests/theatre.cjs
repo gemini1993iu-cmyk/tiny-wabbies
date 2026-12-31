@@ -9,14 +9,15 @@ fs.rmSync(tmp,{recursive:true});
 const members=[{id:'a',display_name:'Brown Wabby'},{id:'b',display_name:'White Wabby'}];
 const pages=[],errors=[],posts=[],invitations=[];
 const server=require('node:http').createServer((req,res)=>{const path=new URL(req.url,'http://localhost').pathname.slice(1);if(!/^theatre[-.\w]+$/.test(path)||!fs.existsSync(path)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':'text/javascript');fs.createReadStream(path).pipe(res)});
-const r={seats:{},screening:'lobby',rev:0,ready:[],stalled:[],ratings:{},seconds:0,anchor:new Date().toISOString()};
+const r={audio_controller:'a',audio_settings:null,seats:{},screening:'lobby',rev:0,ready:[],stalled:[],ratings:{},seconds:0,anchor:new Date().toISOString()};
 function emit(table,row){for(const p of pages)if(!p.isClosed())p.evaluate(([table,row])=>window.changes?.[table]?.({new:row}),[table,row]).catch(()=>{})}
 function rpc(id,{op,device,arg}){
  if(op==='read')return {data:{room:r,clock:new Date().toISOString()}};
  if(r.playing)r.seconds+=(Date.now()-Date.parse(r.anchor))/1000;
  r.anchor=new Date().toISOString();r.rev++;
  if(op==='join'){r.seats[id]=device;r.ready=r.ready.filter(u=>u!==id);r.playing=false}
- if(op==='load')Object.assign(r,{screening:crypto.randomUUID(),source:arg,owner_id:id,ready:[],seconds:0,playing:false});
+ if(op==='audio'){assert.equal(id,r.audio_controller);r.audio_settings=arg}
+ if(op==='load')Object.assign(r,{audio_settings:null,screening:crypto.randomUUID(),source:arg,owner_id:id,ready:[],seconds:0,playing:false});
  if(op==='ready')r.ready=arg?[...r.ready,id]:r.ready.filter(u=>u!==id);
  if(op==='play'||op==='pause')r.playing=op==='play';
  if(op==='seek')r.seconds=arg;
@@ -79,11 +80,6 @@ try{
  await a.waitForSelector('#cc.active');await b.waitForSelector('#cc.active');
  await a.click('#filmInfo');assert.equal(await a.locator('#filmName').textContent(),'Wabbie Test');await a.locator('#filmPanel button[title="Close"]').click();
  await a.waitForFunction(()=>document.querySelector('#video').readyState>=2);
- await a.click('#spatial');await a.click('[data-mode="orbit"]');await a.waitForSelector('#spatial.active');
- assert.equal(await a.locator('#video').evaluate(el=>el.muted),false);
- assert.equal(await a.locator('#audioStatus').getAttribute('data-engine'),'spectral');
- await a.click('[data-mode="stereo"]');await a.locator('#audioPanel button[title="Close"]').click();
- assert.equal(await a.locator('#video').evaluate(el=>el.muted),false);
  const slider=await a.locator('#seek').boundingBox();await a.mouse.move(slider.x+slider.width*.35,slider.y+slider.height/2);
  await a.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
  assert.ok(await a.locator('#video').evaluate(el=>el.currentTime)<1);
@@ -91,16 +87,32 @@ try{
  await b.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
  await a.waitForFunction(()=>document.querySelector('#video').currentTime>1);
  await b.waitForFunction(()=>document.querySelector('#subtitles').textContent==='Synthetic subtitle');
- await a.click('#spatial');await a.click('[data-mode="orbit"]');await a.waitForSelector('#spatial.active');
+ // No interaction with the 8D panel before both renderers are active.
+ for(const p of [a,b]){
+  await p.waitForSelector('#spatial.active');
+  assert.equal(await p.locator('[data-mode="orbit"]').getAttribute('aria-pressed'),'true');
+ }
  await a.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
- await a.locator('#audioPanel button[title="Close"]').click();
- await b.click('#spatial');await b.click('[data-mode="cinema"]');await b.waitForSelector('#spatial.active');
+
  await b.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
  assert.equal(await b.locator('#video').evaluate(el=>el.muted),true);
  console.log('Guest film received non-identical stereo channels',await b.locator('#audioStatus').evaluate(el=>({...el.dataset})));
- await b.click('[data-mode="stereo"]');await b.locator('#audioPanel button[title="Close"]').click();
- assert.equal(await b.locator('#video').evaluate(el=>el.muted),false);
- await a.click('#spatial');await a.click('[data-mode="stereo"]');await a.locator('#audioPanel button[title="Close"]').click();
+ await b.click('#spatial');
+ assert.ok(await b.locator('[data-mode="stereo"]').isDisabled());
+ assert.ok(await b.locator('#bassImpact').isDisabled());
+ await a.click('#spatial');await a.click('[data-mode="cinema"]');
+ await b.waitForFunction(()=>document.querySelector('#audioStatus').textContent.includes('Cinema 3D'));
+ await a.locator('#bassImpact').evaluate(el=>{el.value='.85';el.dispatchEvent(new Event('change'))});
+ await b.waitForFunction(()=>+document.querySelector('#bassImpact').value===.85);
+ await a.click('[data-mode="stereo"]');
+ await b.waitForFunction(()=>!document.querySelector('#video').muted);
+ await a.click('#audioReset');
+ await b.waitForFunction(()=>document.querySelector('#video').muted&&+document.querySelector('#bassImpact').value===.6);
+ for(const p of [a,b])await p.locator('#audioPanel button[title="Close"]').click();
+ await b.locator('#volume').evaluate(el=>{el.value='.35';el.dispatchEvent(new Event('input'))});
+ assert.equal(await a.locator('#volume').inputValue(),'1');
+ assert.equal(await b.locator('#volume').inputValue(),'0.35');
+ console.log('PASS automatic Orbit, Brown-only settings, shared changes, personal volume and reset');
  await b.mouse.move(50,100);const guestSlider=await b.locator('#seek').boundingBox();await b.mouse.move(guestSlider.x+guestSlider.width*.65,guestSlider.y+guestSlider.height/2);
  await b.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
  console.log('Decoded stream, subtitles, audio graphs and scrub previews');

@@ -51,3 +51,45 @@ test('film-only SDP stereo Opus configuration never changes the voice section',a
  assert.equal(filmStereoSdp(s),s);
  assert.equal(filmStereoSdp('v=0\r\n'+voice+video),'v=0\r\n'+voice+video);
 });
+test('automatic matching restores attenuated programme level and contains linked stereo peaks',async()=>{
+ const {MatchLevel}=await import('../theatre-binaural.js');
+ for(const rate of [44100,48000,96000]){
+  const stage=new MatchLevel(rate),block=()=>[new Float32Array(128),new Float32Array(128)];
+  const ref=block(),mix=block(),out=block();let before=0,after=0,peak=0;
+  for(let p=0;p<rate*3;p+=128){
+   for(let i=0;i<128;i++){
+    const v=.15*Math.sin(2*Math.PI*850*(p+i)/rate);
+    ref[0][i]=v;ref[1][i]=v*.5;
+    mix[0][i]=p+i===2*rate?2.8:v*.68;mix[1][i]=mix[0][i]*.5;
+   }
+   stage.process(mix,ref,out);
+   for(let i=0;i<128;i++){
+    if(p>rate&&p<rate*1.9){before+=ref[0][i]**2;after+=out[0][i]**2}
+    peak=Math.max(peak,Math.abs(out[0][i]));
+    assert.ok(Math.abs(out[1][i]-.5*out[0][i])<1e-5);
+   }
+  }
+  assert.ok(peak<=.971&&peak>.9);
+  assert.ok(Math.abs(10*Math.log10(after/before))<.45);
+ }
+});
+test('moving bass preserves pressure, and opposed ambience survives a full orbit',async()=>{
+ const {DirectField,defaults}=await import('../theatre-binaural.js'),rate=48000,d=new DirectField(rate);
+ const stems=Array.from({length:8},(_,k)=>Array.from({length:k===7?2:1},()=>new Float32Array(128)));
+ const out=[new Float32Array(128),new Float32Array(128)];
+ for(let i=0;i<128;i++){stems[3][0][i]=Math.sin(i*.65)*.1;stems[4][0][i]=-stems[3][0][i]}
+ for(let k=0;k<120;k++){
+  d.phase=2*Math.PI*k/120;
+  for(let j=0;j<14;j++)d.render(stems,out);
+  const power=out[0].reduce((s,v,i)=>s+v*v+out[1][i]**2,0)/256;
+  assert.ok(power>.00024,'ambience disappeared at '+k+' '+power);
+ }
+ const bass=new DirectField(rate);bass.phase=Math.PI/2;
+ let total=0,diff=0;
+ for(let p=0;p<rate;p+=128){
+  for(let i=0;i<128;i++){stems[3][0][i]=stems[4][0][i]=0;stems[5][0][i]=stems[6][0][i]=.15*Math.sin(2*Math.PI*55*(p+i)/rate)}
+  bass.render(stems,out);
+  for(let i=0;i<128;i++){total+=out[0][i]**2;diff+=(out[0][i]-out[1][i])**2}
+ }
+ assert.equal(defaults.mode,'orbit');assert.ok(total/rate>.01&&diff/rate>.00005);
+});

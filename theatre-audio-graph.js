@@ -1,4 +1,5 @@
-// Build 338: spectral primary/ambient upmix, native HRTF and short binaural room.
+import {defaults} from './theatre-binaural.js?v=339';
+// Build 339: spectral primary/ambient upmix, native HRTF and short binaural room.
 // All processing is local to the listener; the film and microphone are never recorded here.
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,Number.isFinite(+n)?+n:min));
 export function spatialMix(mode,intensity){
@@ -52,26 +53,30 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
  const input=gain(c),master=gain(c),native=stereo(c),nativeLevel=gain(c,1),processed=gain(c,0);
  input.channelCountMode='max';input.channelInterpretation='discrete';
  chain(input,native,nativeLevel,master);processed.connect(master);
- let field,engine='matrix',buses,aligned;
+ let field,match,engine='matrix',buses,aligned;
  if(!forceFallback&&c.audioWorklet&&typeof AudioWorkletNode==='function'){
   try{
-   await c.audioWorklet.addModule(new URL('./theatre-spatial-worklet.js?v=338',import.meta.url));
-   field=new AudioWorkletNode(c,'wabby-spatial-field',{numberOfInputs:1,numberOfOutputs:8,outputChannelCount:[1,1,1,1,1,1,1,2],channelCountMode:'max',channelInterpretation:'discrete'});
+   await c.audioWorklet.addModule(new URL('./theatre-spatial-worklet.js?v=339',import.meta.url));
+   field=new AudioWorkletNode(c,'wabby-spatial-field',{numberOfInputs:1,numberOfOutputs:9,outputChannelCount:[1,1,1,1,1,1,1,2,2],channelCountMode:'max',channelInterpretation:'discrete'});
    field.port.onmessage=({data})=>onLayout(data);
-   field.onprocessorerror=()=>{setMode('stereo');onError('Spectral processor stopped; original audio restored.');};
+   match=new AudioWorkletNode(c,'wabby-match-level',{numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
+   match.onprocessorerror=field.onprocessorerror=()=>{setMode('stereo');onError('Spectral processor stopped; original audio restored.');};
    input.connect(field);buses=Array.from({length:7},(_,i)=>{const b=mono(c);field.connect(b,i);return b});
    aligned=stereo(c);field.connect(aligned,7);engine='spectral';
-  }catch(e){field?.disconnect();field=null}
+  }catch(e){if(field){field.port.close();field.disconnect()}field=match=null;buses=null}
  }
  if(!buses)({buses,aligned}=makeMatrix(c,input));
  const wet=gain(c,1),dry=gain(c,0),sum=gain(c),orbit=c.createOscillator(),quadrature=c.createOscillator(),motions=[];
  const now=c.currentTime;orbit.frequency.value=quadrature.frequency.value=1/15;
  quadrature.setPeriodicWave(c.createPeriodicWave(new Float32Array([0,1]),new Float32Array([0,0]),{disableNormalization:true}));
  orbit.start(now+.02);quadrature.start(now+.02);
- const compressor=c.createDynamicsCompressor();compressor.threshold.value=-3;compressor.knee.value=6;compressor.ratio.value=14;compressor.attack.value=.003;compressor.release.value=.14;
- const safety=c.createWaveShaper(),curve=new Float32Array(4097);
- for(let i=0;i<curve.length;i++){const x=i/(curve.length-1)*2-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.85?a:.85+.14*Math.tanh((a-.85)/.14))}
- safety.curve=curve;safety.oversample='2x';chain(aligned,dry,sum);chain(wet,sum,compressor,safety,processed);
+ if(field){
+  field.connect(sum,8);wet.connect(sum);sum.connect(match,0,0);aligned.connect(match,0,1);match.connect(processed);
+ }else{
+  // Native compatibility path always keeps an unfiltered first arrival.
+  const safety=c.createDynamicsCompressor();safety.threshold.value=-1;safety.knee.value=2;safety.ratio.value=12;
+  chain(aligned,dry,sum);chain(wet,sum,safety,processed);
+ }
  function speaker(src,angle,elevation,level=1,center=false){
   const p=c.createPanner(),a=angle*Math.PI/180,r=1.8;
   if(!p.positionX)throw Error('Native 3D audio is unavailable.');
@@ -83,21 +88,16 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
   motions.push({p,mods,a,r,center});
   const out=gain(c,level);chain(src,p,out,wet);return out;
  }
- speaker(buses[0],0,.02,.94,true);
- speaker(buses[1],-38,.04,.96);speaker(buses[2],38,.04,.96);
- const ambient=[];
+ // Only delayed reflections use generic HRTFs, keeping direct dialogue and
+ // high-frequency transients free of parallel, phase-shifted copies.
+ const ambient=[],front=[];
  for(let i=0;i<2;i++){
-  const src=buses[3+i],ap1=filter(c,'allpass',i?520:330),ap2=filter(c,'allpass',i?1850:1240),delay=c.createDelay(.03);delay.delayTime.value=i?.007:.004;
-  const level=gain(c);chain(src,ap1,ap2,delay,level);ambient.push(level);speaker(level,i?132:-132,.32,.92);
+  const src=buses[3+i],ap=filter(c,'allpass',i?1750:1150),delay=c.createDelay(.04);
+  delay.delayTime.value=i?.010:.007;
+  const level=gain(c);chain(src,ap,delay,level);ambient.push(level);speaker(level,i?132:-132,.32);
+  const early=c.createDelay(.04);early.delayTime.value=i?.006:.004;
+  const f=gain(c);chain(buses[1+i],early,f);chain(buses[0],gain(c,.32),early);front.push(f);speaker(f,i?52:-52,.1);
  }
- // Sub-bass retains actual left/right pressure and phase rather than being high-passed away.
- // A lesser binaural copy gives the upper portion of its band direction.
- const bassMix=c.createChannelMerger(2),bassBase=gain(c),bassSpatial=[];
- for(let i=0;i<2;i++){
-  const g=gain(c,.72);buses[5+i].connect(g);g.connect(bassMix,0,i);
-  bassSpatial.push(speaker(buses[5+i],i?42:-42,-.22,.28));
- }
- chain(bassMix,bassBase,wet);
  const roomIn=mono(c),roomOut=gain(c,0),conv=c.createConvolver();conv.normalize=false;conv.buffer=roomImpulse(c);
  for(const [i,level] of [[0,.10],[1,.19],[2,.19],[3,.34],[4,.34]])chain(buses[i],gain(c,level),roomIn);
  chain(roomIn,filter(c,'highpass',170),filter(c,'lowpass',5200),conv,roomOut,wet);
@@ -107,12 +107,13 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
   chain(buses[3+i],gain(c,.52),feed);chain(buses[0],gain(c,.12),feed);
   const h=gain(c,0);chain(feed,filter(c,'highpass',340),d,h);heights.push(h);speaker(h,i?105:-105,1.25,.52);
  }
- let settings={intensity:.88,speed:1,detail:.7,bass:.6,room:.48,dialogueLock:true},mode='stereo';
+ let settings={...defaults},mode='stereo';
  function setMode(next,options={}){
   settings={...settings,...options};mode=next;const active=mode!=='stereo',m=spatialMix(mode,settings.intensity);
   // Complementary output gains prevent the unaligned native route from doubling with the processed route.
   smooth(nativeLevel.gain,active?0:1,c);smooth(processed.gain,active?1:0,c);
-  smooth(wet.gain,m.wet,c);smooth(dry.gain,m.dry,c);
+  if(field)field.port.postMessage({...settings,mode});
+  smooth(wet.gain,m.wet,c);smooth(dry.gain,1,c);
   const f=clamp(settings.speed,.4,1.7)/15;smooth(orbit.frequency,f,c);smooth(quadrature.frequency,f,c);
   for(const {p,mods,a,r,center} of motions){
    const moving=mode==='orbit'&&(!center||!settings.dialogueLock)?1:0;
@@ -120,9 +121,10 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
    const vals=[r*Math.cos(a),r*Math.sin(a),r*Math.sin(a),-r*Math.cos(a)];
    mods.forEach((g,i)=>smooth(g.gain,vals[i]*moving,c));
   }
-  const detail=.8+.75*clamp(settings.detail),bass=.85+.40*clamp(settings.bass),room=clamp(settings.room);
-  ambient.forEach(g=>smooth(g.gain,detail,c));smooth(bassBase.gain,bass,c);bassSpatial.forEach(g=>smooth(g.gain,.28*bass,c));
+  const detail=.8+.5*clamp(settings.detail),room=clamp(settings.room);
+  ambient.forEach(g=>smooth(g.gain,detail*(.13+.18*room),c));
+  front.forEach(g=>smooth(g.gain,(field?.08:.23)+room*.11,c));
   smooth(roomOut.gain,room*.62,c);heights.forEach(g=>smooth(g.gain,room*.55,c));
  }
- return {input,master,engine,setMode,dispose(){try{orbit.stop();quadrature.stop();field?.port.close();input.disconnect();master.disconnect()}catch{}}};
+ return {input,master,engine,setMode,dispose(){try{orbit.stop();quadrature.stop();field?.port.close();match?.port.close();input.disconnect();master.disconnect()}catch{}}};
 }

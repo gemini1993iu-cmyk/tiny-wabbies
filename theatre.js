@@ -1,6 +1,6 @@
 import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
-import {createSpatialAudio} from './theatre-audio.js?v=338';
+import {createSpatialAudio} from './theatre-audio.js?v=339';
 import {createPreviews} from './theatre-preview.js?v=337';
 const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
 let video=$('video'),corsReady=false;
@@ -84,6 +84,7 @@ function apply(next){
   restoreChat().catch(error);
   if(room.source){intelligence.sourceChanged(room.screening,room.source);loadFilm(room.screening).catch(error);}
  }else if(old.playing!==room.playing||old.stalled.length!==room.stalled.length||Math.abs(old.seconds-room.seconds)>1) sync();
+ spatial.sync(room.audio_settings,room.audio_controller===me.id);
  if(room.source?.type==='file'&&present())connect();
  render();
 }
@@ -166,8 +167,7 @@ async function publish(){
 function attachRemote(){
  if(!guest()||!film.getVideoTracks().length)return;
  if(video.srcObject!==film)video.srcObject=film;
- spatial.refresh();
- prepared=linkState==='connected';sync();render();
+ prepared=linkState==='connected';spatial.refresh();sync();render();
 }
 function lost(){
  if(!room||!live||pausedForLoss)return;
@@ -333,7 +333,7 @@ async function loadFilm(id){
     await publish();beat();connect();
    }catch{return failed('Cannot stream this file on this device. Try desktop Chrome or Edge.')}
   }
-  prepared=true;render();sync();
+  prepared=true;spatial.refresh();render();sync();
  };
  video.src=objectURL||direct(src.url).url;
 }
@@ -621,7 +621,7 @@ async function init(){
  window.addEventListener('pagehide',()=>{send({bye:true});live=false;stopMic();resetPeer();stopFilm()});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }
-// Media enhancements are personal to each device; only the local file hash and
+// Audio settings follow the room. The local file hash and
 // on-demand guest preview frames use the existing private screening channel.
 let filmMeta=null,filmHint=null,youtubeName='';
 function mediaInfo(){
@@ -650,6 +650,6 @@ click('filmInfo',()=>{if(room?.source){updateFilmPreview(filmMeta,filmHint);$('f
 click('previewCard',()=>{$('filmInfo').click()});
 click('filmSearch',()=>{$('filmPanel').close();$('cc').click()});
 const intelligence=createIntelligence({position,video:()=>video,toast,canShow:()=>!!room?.source&&prepared&&!$('dock').hidden,onMeta:updateFilmPreview});
-const spatial=createSpatialAudio({getInfo:mediaInfo,toast});
+const spatial=createSpatialAudio({getInfo:mediaInfo,toast,save:settings=>command('audio',settings)});
 const previews=createPreviews({getInfo:mediaInfo,send,clock});
 init().catch(e=>{$('sub').textContent=e.message;$('hello').textContent='Wabby Theatre'});

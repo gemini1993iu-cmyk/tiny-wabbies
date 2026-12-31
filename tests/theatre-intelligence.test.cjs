@@ -79,7 +79,7 @@ test('spatial audio graph routes only film audio, restores stream stereo and ref
  const modeButtons=['stereo','cinema','orbit'].map(mode=>({dataset:{mode},setAttribute(){}}));
  const control=()=>({dataset:{},value:'.75',classList:{toggle(){}},setAttribute(){},showModal(){},querySelectorAll(){return modeButtons}});
  const nodes=new Map();global.document={getElementById:id=>{if(!nodes.has(id))nodes.set(id,control());return nodes.get(id)}};
- const param=()=>({value:0,setTargetAtTime(v){this.value=v}});
+ const param=()=>({value:0,cancelScheduledValues(){},setTargetAtTime(v){this.value=v}});
  const audioNode=()=>({gain:param(),positionX:param(),positionY:param(),positionZ:param(),threshold:param(),ratio:param(),knee:param(),attack:param(),release:param(),connect(n){return n},disconnect(){}});
  const contexts=[];
  class AudioContext{
@@ -92,13 +92,14 @@ test('spatial audio graph routes only film audio, restores stream stereo and ref
  const video={muted:false,volume:1},track={kind:'audio'},info={video,track,guest:true,prepared:true,source:{type:'file'},screen:'one'};
  let player;
  try{
-  player=createSpatialAudio({getInfo:()=>info,toast(){},makeRenderer:async()=>({master:audioNode(),input:audioNode(),engine:'spectral',setMode(){},dispose(){}})});
-  await modeButtons[2].onclick();assert.equal(contexts.length,1);assert.deepEqual(contexts[0].stream.tracks,[track]);assert.equal(video.muted,true);
+  const writes=[];player=createSpatialAudio({getInfo:()=>info,toast(){},save:async s=>writes.push(s),makeRenderer:async()=>({master:audioNode(),input:audioNode(),engine:'spectral',setMode(){},dispose(){}})});
+  await player.sync(null,false);assert.equal(contexts.length,1);assert.deepEqual(contexts[0].stream.tracks,[track]);assert.equal(video.muted,true);
   player.volume(.4);assert.equal(video.volume,.4);
-  await modeButtons[0].onclick();assert.equal(video.muted,false);assert.equal(contexts[0].closed,true);
-  Object.assign(info,{source:{type:'url'},guest:false,track:null,cors:false});await modeButtons[2].onclick();assert.equal(contexts.length,1);
-  Object.assign(info,{source:{type:'youtube'},cors:true});await modeButtons[2].onclick();assert.equal(contexts.length,1);
-  Object.assign(info,{source:{type:'url'},cors:true});await modeButtons[1].onclick();assert.equal(contexts[1].element,video);assert.equal(video.volume,1);
+  assert.ok(modeButtons.every(b=>b.disabled));await modeButtons[0].onclick();assert.equal(writes.length,0);assert.equal(video.muted,true);
+  await player.sync(null,true);await modeButtons[0].onclick();assert.equal(writes[0].mode,'stereo');assert.equal(video.muted,false);player.dispose();assert.equal(contexts[0].closed,true);
+  Object.assign(info,{source:{type:'url'},guest:false,track:null,cors:false});await player.refresh();assert.equal(contexts.length,1);
+  Object.assign(info,{source:{type:'youtube'},cors:true});await player.refresh();assert.equal(contexts.length,1);
+  Object.assign(info,{source:{type:'url'},cors:true});await player.sync(null,true);assert.equal(contexts[1].element,video);assert.equal(video.volume,1);
   await modeButtons[0].onclick();assert.equal(contexts[1].closed,undefined);assert.equal(player.dispose(),true);assert.equal(video.volume,.4);
  }finally{player?.dispose();Object.assign(global,saved)}
 });

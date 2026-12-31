@@ -16,7 +16,7 @@ function fixture(){
  for(const [,id] of html.matchAll(/ id="([^"]+)"/g))elements[id]=make();
  const sandbox=vm.createContext({URL,crypto,Date,MediaStream:class {},setTimeout(){},clearTimeout(){},
   createIntelligence:()=>({reset(){},sourceChanged(){},youtubeTitle(){}}),
-  createSpatialAudio:()=>({dispose(){return false},refresh(){},volume(){},resume(){}}),
+  createSpatialAudio:()=>({dispose(){return false},sync(){},refresh(){},volume(){},resume(){}}),
   createPreviews:()=>({reset(){},packet(){}}),
   document:{getElementById:id=>elements[id],createElement:make,querySelector:make,querySelectorAll:()=>[]},
   window:{addEventListener(){}}});

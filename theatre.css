@@ -154,3 +154,7 @@ dialog p{margin:12px 0}
 .audio-controls label{font-size:13px;margin:0}
 .audio-controls input[type=range]{width:100%;min-width:0;margin:0;accent-color:var(--iris)}
 #audioPanel .check{font-size:13px;line-height:1.4}
+
+#audioOwner{font-size:14px;margin:8px 0}
+#audioReset{margin-top:12px;font-size:13px}
+#audioPanel button[aria-pressed=true]:disabled{opacity:1}

@@ -1,92 +1,135 @@
-// Local headphone rendering. The shared film and voice tracks remain independent.
-import {createTheatreRenderer,spatialMix,speakerPosition} from './theatre-audio-graph.js?v=338';
+import {createTheatreRenderer,spatialMix,speakerPosition} from './theatre-audio-graph.js?v=339';
+import {defaults} from './theatre-binaural.js?v=339';
 export {spatialMix,speakerPosition};
-export function createSpatialAudio({getInfo,toast,makeRenderer=createTheatreRenderer}){
+export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatreRenderer}){
  const $=id=>document.getElementById(id),dialog=$('audioPanel'),status=$('audioStatus');
- let mode='stereo',graph=null,building=false,generation=0,volume=1,layout=0;
- function info(){return getInfo()}
- function message(s){status.textContent=s}
+ const controls={intensity:'spatialIntensity',speed:'orbitSpeed',detail:'ambientDetail',bass:'bassImpact',room:'roomDepth'};
+ const buttons=dialog.querySelectorAll('[data-mode]');
+ let graph=null,pending=null,volume=1,layout=0,canEdit=false,mode='stereo',settings=defaults,failed=false;
+ let confirmed=defaults,revision='',queued=null,sending=false;
  function ui(){
   $('spatial').classList.toggle('active',mode!=='stereo');
   $('spatial').setAttribute('aria-pressed',String(mode!=='stereo'));
-  for(const b of dialog.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+  $('audioOwner').textContent=canEdit?'Your changes apply to both Wabbies.':'Brown Wabby controls 8D for both seats.';
+  for(const b of buttons){b.disabled=!canEdit;b.setAttribute('aria-pressed',String(b.dataset.mode===settings.mode))}
+  for(const [k,id] of Object.entries(controls)){$(id).disabled=!canEdit;$(id).value=settings[k]}
+  $('dialogueLock').disabled=!canEdit;$('dialogueLock').checked=settings.dialogueLock;
+  $('audioReset').disabled=!canEdit;$('audioReset').hidden=!canEdit;
  }
  function availability(){
-  const i=info();
+  const i=getInfo();
   if(!i.source)return 'Choose a video first.';
-  if(i.source.type==='youtube')return 'YouTube embeds keep audio inside their own player. Original playback remains available.';
-  if(!i.prepared)return 'Wait for this video to finish loading.';
-  if(i.source.type==='url'&&!i.cors)return 'This video server does not permit audio processing (CORS). Original audio remains available.';
-  if(i.guest&&!i.track)return 'Waiting for shared film audio. Start playback, then try again.';
-  if(!(window.AudioContext||window.webkitAudioContext))return 'Spatial audio is not supported by this browser.';
+  if(i.source.type==='youtube')return 'YouTube keeps sound inside its player. Original audio is active.';
+  if(!i.prepared)return 'Waiting for the film to load.';
+  if(i.source.type==='url'&&!i.cors)return 'This server does not allow audio processing. Original audio is active.';
+  if(i.guest&&!i.track)return 'Waiting for shared film audio.';
+  if(!(window.AudioContext||window.webkitAudioContext))return 'This browser supports original audio only.';
   return '';
  }
  function describe(){
-  if(mode==='stereo'){message('Original audio.');return}
-  const name=mode==='orbit'?'Orbit 8D':'Cinema 3D',kind=graph?.renderer.engine==='spectral'?'Adaptive binaural field':'Compatibility matrix';
-  const channels=layout===6?'5.1 input':layout===2?'Stereo input':layout===1?'Mono input':layout>2?layout+'-channel input':'Detecting audio layout';
-  message(name+' · '+kind+' · '+channels+'. Headphones recommended.');
+  const name=mode==='orbit'?'Orbit 8D':'Cinema 3D';
+  const channels=layout===6?'5.1 input':layout===2?'Stereo input':layout===1?'Mono input':layout>2?layout+'-channel input':'';
+  status.textContent=availability()||(failed?'Processing unavailable. Original audio is active.':pending?'8D starts with playback.':mode==='stereo'?'Original audio.':
+   [name,graph?.renderer.engine==='spectral'?'Auto level matching':'Compatibility mode',channels].filter(Boolean).join(' · '));
  }
- function settings(){return {intensity:+$('spatialIntensity').value,speed:+$('orbitSpeed').value,detail:+($('ambientDetail')?.value??.7),bass:+($('bassImpact')?.value??.6),room:+($('roomDepth')?.value??.48),dialogueLock:$('dialogueLock')?.checked??true}}
- function mix(){graph?.renderer.setMode(mode,settings())}
  function applyVolume(n){
-  volume=n;const el=info().video;
-  if(graph){graph.renderer.master.gain.setTargetAtTime(n,graph.ctx.currentTime,.025);el.volume=graph.guest?n:1}
+  volume=n;const el=getInfo().video;
+  if(graph){graph.renderer.master.gain.setTargetAtTime(graph.guest&&mode==='stereo'?0:n,graph.ctx.currentTime,.012);el.volume=graph.guest?n:1}
   else el.volume=n;
  }
- function clearDiagnostics(){for(const k of ['engine','layout','stereoEnergy','signal'])delete status.dataset[k];layout=0}
+ function cancel(){
+  const job=pending;pending=null;
+  if(job)job.ctx.close().catch(()=>{});
+ }
  function release(){
-  generation++;const old=graph;graph=null;mode='stereo';clearDiagnostics();ui();
+  cancel();const old=graph;graph=null;mode='stereo';layout=0;failed=false;
+  for(const k of ['engine','layout','stereoEnergy','signal'])delete status.dataset[k];
+  ui();
   if(!old)return false;
   old.source.disconnect();old.renderer.dispose();old.ctx.close().catch(()=>{});
   old.video.muted=old.wasMuted;old.video.volume=volume;
-  return !old.guest; // MediaElementSource permanently owns its media element; caller replaces it.
+  return !old.guest;
  }
- function same(i){const n=info();return n.video===i.video&&n.screen===i.screen&&n.guest===i.guest&&(!i.guest||n.track===i.track)}
- async function activate(next){
-  if(building)return;
-  if(next==='stereo'){
-   if(graph?.guest)release();else{mode='stereo';mix();ui()}
-   describe();return;
-  }
-  const unavailable=availability();if(unavailable){message(unavailable);return}
-  const i=info();
-  if(graph&&!same(graph))release();
-  if(graph){
-   try{await graph.ctx.resume();mode=next;mix();ui();describe()}
-   catch{message('Tap the audio mode again to enable sound.')}
-   return;
-  }
-  building=true;const token=++generation;let ctx,renderer,source;
+ function same(i){const n=getInfo();return n.video===i.video&&n.screen===i.screen&&!!n.guest===!!i.guest&&(!i.guest||n.track===i.track)}
+ function mix(){
+  if(!graph)return;
+  mode=failed?'stereo':settings.mode;
+  graph.renderer.setMode(mode,settings);
+  if(graph.guest)graph.video.muted=mode==='stereo'?graph.wasMuted:true;
+  const level=graph.renderer.master.gain;level.cancelScheduledValues(graph.ctx.currentTime);level.value=graph.guest&&mode==='stereo'?0:volume;
+  ui();describe();
+ }
+ async function build(){
+  const i=getInfo();let job,renderer;
   try{
-   ctx=new (window.AudioContext||window.webkitAudioContext)();
+   const ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+   job=pending={ctx,...i};describe();
+   // A blocked resume can stay pending until Ready or Play. Keep native audio
+   // connected meanwhile and resume this same context inside that gesture.
    await ctx.resume();
-   if(token!==generation||!same(i)){await ctx.close();return}
-   if(ctx.state!=='running')throw Error('Your browser has blocked audio. Tap again to enable it.');
+   if(pending!==job||!same(i))return;
    renderer=await makeRenderer(ctx,{onLayout(data){
-    if(token!==generation)return;
-    if(data.layout!==undefined){const changed=layout!==data.layout;layout=data.layout;status.dataset.layout=String(layout);if(changed&&mode!=='stereo')describe()}
+    if(graph?.ctx!==ctx)return;
+    if(data.layout!==undefined){const changed=layout!==data.layout;layout=data.layout;status.dataset.layout=String(layout);if(changed)describe()}
     if(data.stereoEnergy!==undefined){status.dataset.stereoEnergy=String(data.stereoEnergy);status.dataset.signal=String(data.signal)}
-   },onError(msg){
-    if(token!==generation)return;
-    if(graph?.guest)release();else{mode='stereo';ui()}message(msg);
+   },onError(){
+    if(graph?.ctx!==ctx)return;
+    failed=true;mix();
    }});
-   if(token!==generation||!same(i)){renderer.dispose();await ctx.close();return}
+   if(pending!==job||!same(i)||ctx.state!=='running')return;
    renderer.master.gain.value=volume;renderer.master.connect(ctx.destination);
-   // Capture stream stays independent; the host's decoded element may expose discrete 5.1.
-   source=i.guest?ctx.createMediaStreamSource(new MediaStream([i.track])):ctx.createMediaElementSource(i.video);
+   const source=i.guest?ctx.createMediaStreamSource(new MediaStream([i.track])):ctx.createMediaElementSource(i.video);
    graph={ctx,renderer,source,guest:!!i.guest,track:i.track,video:i.video,screen:i.screen,wasMuted:i.video.muted};
-   source.connect(renderer.input);
-   if(i.guest)i.video.muted=true;else i.video.volume=1;
-   status.dataset.engine=renderer.engine;mode=next;mix();ui();describe();
+   source.connect(renderer.input);if(!i.guest)i.video.volume=1;
+   pending=null;status.dataset.engine=renderer.engine;mix();
   }catch(e){
-   if(graph&&graph.ctx===ctx&&!graph.guest){mode='stereo';mix();ui();message('Spatial effect unavailable; original bypass is active.')}
-   else{if(graph?.ctx===ctx)release();else{renderer?.dispose();await ctx?.close().catch(()=>{})}message(e.message||'Unable to initialize spatial audio.')}
-  }finally{building=false}
+   if(job&&job!==pending)return;
+   failed=true;if(graph)mix();
+  }finally{
+   if(!job||graph?.ctx!==job.ctx){renderer?.dispose();if(pending===job)cancel();describe()}
+  }
  }
- $('spatial').onclick=()=>{if(!dialog.open){const unavailable=availability();if(unavailable)message(unavailable);else if(mode!=='stereo')describe();else message('Choose an audio mode. Headphones recommended.');dialog.showModal()}};
- for(const b of dialog.querySelectorAll('[data-mode]'))b.onclick=()=>activate(b.dataset.mode);
- for(const id of ['spatialIntensity','orbitSpeed','ambientDetail','bassImpact','roomDepth','dialogueLock'])if($(id))$(id).oninput=mix;
- function refresh(){if(graph?.guest&&!same(graph)){release();message('Film audio changed. Select an immersive mode again.')}}
- return {dispose:release,refresh,volume:applyVolume,resume(){graph?.ctx.resume().catch(()=>toast('Open Audio and tap a mode to enable sound.'))}};
+ function refresh(){
+  if(graph?.guest&&!same(graph))release();
+  if(pending&&!same(pending))cancel();
+  if(settings.mode==='stereo'&&pending)cancel();
+  if(graph){mix();return}
+  ui();describe();
+  if(!pending&&!failed&&!availability()&&settings.mode!=='stereo')return build();
+ }
+ function sync(value,allowed){
+  canEdit=!!allowed;
+  const next=value||defaults,screen=getInfo().screen,key=screen+JSON.stringify(next)+canEdit;
+  if(revision===key)return;
+  revision=key;confirmed=next;
+  if(queued?.screen===screen&&canEdit)return;
+  settings=next;return refresh();
+ }
+ async function publish(next){
+  if(!canEdit||!save)return;
+  const screen=getInfo().screen;
+  queued={next,screen};settings=next;refresh();
+  if(sending)return;
+  sending=true;
+  try{
+   while(queued){
+    const item=queued;
+    if(item.screen!==getInfo().screen||!canEdit){queued=null;break}
+    try{await save(item.next);if(item.screen===getInfo().screen)confirmed=item.next}
+    catch(e){if(queued===item&&item.screen===getInfo().screen){settings=confirmed;refresh();toast(e.message||'Could not save audio settings.')}}
+    if(queued===item)queued=null;
+   }
+  }finally{sending=false}
+ }
+ $('spatial').onclick=()=>{if(!dialog.open){ui();describe();dialog.showModal()}};
+ for(const b of buttons)b.onclick=()=>publish({...settings,mode:b.dataset.mode});
+ for(const [k,id] of Object.entries(controls))$(id).onchange=()=>publish({...settings,[k]:+$(id).value});
+ $('dialogueLock').onchange=()=>publish({...settings,dialogueLock:$('dialogueLock').checked});
+ $('audioReset').onclick=()=>publish(defaults);
+ return {dispose(){revision='';queued=null;settings=confirmed=defaults;return release()},refresh,sync,volume:applyVolume,
+  resume(){
+   const ctx=graph?.ctx||pending?.ctx;
+   if(ctx)ctx.resume().catch(()=>{if(graph?.ctx===ctx)toast('Tap Play to resume audio.')});
+   else{failed=false;return refresh()}
+  }};
 }
