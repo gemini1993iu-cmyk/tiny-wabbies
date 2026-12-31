@@ -62,7 +62,8 @@ try{
    })};
   },{id,members});
   await p.goto('http://localhost/theatre.html');
-  await p.waitForSelector('#entry');
+  // Entry is enabled on join, but its welcome-stage parent is intentionally hidden during an active screening.
+  await p.waitForFunction(()=>!document.querySelector('#entry').hidden);
   assert.equal(await p.evaluate(()=>document.body.scrollWidth),width);
   if(process.env.SHOTS)await p.screenshot({path:'/tmp/lobby'+width+'.jpg'});
   return p;
