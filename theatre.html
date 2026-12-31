@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#110e1a">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Wabby Theatre · Tiny Wabbies</title>
+<link rel="stylesheet" href="theatre.css?v=336">
+</head>
+<body>
+<main id="cinema">
+<header class="bar">
+ <div class="brand"><i data-icon="film"></i>Wabby Theatre</div>
+ <button id="quality" title="Reconnect" aria-label="Reconnect"><span id="dot"></span><span id="signal">Connecting</span></button>
+ <div class="tools">
+ <button id="invite" data-icon="invite" title="Invite to Tiny Wabbies"><span>Invite</span></button>
+ <button id="calendar" data-icon="calendar" title="Schedule movie night"></button>
+ <button id="mic" data-icon="mute" title="Join voice chat"></button>
+ <button id="chat" data-icon="chat" title="Toggle mini chat"></button>
+ </div>
+</header>
+<section id="layout">
+ <div id="stage">
+  <section id="welcome">
+   <div id="greeting">
+    <div class="kicker">PRIVATE SCREENING</div>
+    <h1 id="hello">Welcome back</h1>
+    <p id="sub">Opening the theatre…</p>
+    <div class="row" id="entry" hidden>
+     <button class="accent" id="choose" data-icon="folder">Choose video</button>
+     <button id="paste" data-icon="link">Paste link</button>
+    </div>
+    <a href="./" id="login" hidden>Sign in to Tiny Wabbies</a>
+    <button id="take" hidden>Watch on this device</button>
+   </div>
+  </section>
+  <video id="video" playsinline preload="auto" disableremoteplayback hidden></video>
+  <div id="embed" hidden></div>
+  <audio id="voice" autoplay></audio>
+  <div id="waiting" hidden><strong id="waitingTitle"></strong><p id="waitingHint"></p></div>
+  <div id="pops" aria-live="polite"></div>
+  <button id="unlock" class="accent" hidden>Tap to enable playback</button>
+  <button id="peek" data-icon="chat" title="Open conversation" hidden></button>
+  <div id="dock" hidden>
+   <div class="row timeline"><span id="elapsed">0:00</span><input id="seek" type="range" min="0" max="1" step=".1" value="0" aria-label="Video position"><span id="duration">0:00</span></div>
+   <div class="row controls">
+    <button id="play" data-icon="play" title="Play together"></button>
+    <button id="back" title="Back 10 seconds">−10</button>
+    <button id="skip" title="Forward 10 seconds">+10</button>
+    <button id="speaker" data-icon="volume" title="Mute film"></button>
+    <input id="volume" type="range" min="0" max="1" step=".01" value="1" aria-label="Film volume">
+    <span class="space"></span>
+    <button id="emote" data-icon="smile" title="Send reaction"></button>
+    <button id="ratio" data-icon="ratio" title="Aspect ratio"></button>
+    <button id="pip" data-icon="pip" title="Picture in picture"></button>
+    <button id="dim" data-icon="moon" title="Immersive cinema"></button>
+    <button id="full" data-icon="full" title="Fullscreen"></button>
+   </div>
+  </div>
+  <div class="row" id="reactions" hidden></div>
+ </div>
+ <aside hidden>
+  <div class="row"><strong>Conversation</strong><span class="space"></span><button id="float" data-icon="pip" title="Float or dock conversation"></button><button id="collapse" data-icon="x" title="Close conversation"></button></div>
+  <div id="log" role="log"></div>
+  <button id="reply" title="Cancel reply" hidden></button>
+  <form class="row" id="send"><input id="message" placeholder="Message…" maxlength="1500" aria-label="Message" required><button data-icon="send" title="Send" class="accent"></button></form>
+ </aside>
+</section>
+<footer class="bar">
+ <div class="people"><div id="me"></div><div id="other"></div></div>
+ <div class="info"><strong id="title">Private cinema</strong><small id="status" role="status"></small></div>
+ <button id="count" hidden></button>
+ <button id="source" data-icon="folder" title="Screening options"></button>
+ <button id="rate" data-icon="star" title="Movie ratings"></button>
+ <button id="request" data-icon="hand" title="Ask for a pause"></button>
+ <button id="ready" class="accent" disabled>Ready</button>
+</footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="options">
+ <div class="row"><h2>Screening</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <p id="hint">Drop a video here or paste a link. Both Wabbies can see the full link.</p>
+ <button id="fileButton" data-icon="folder">Choose video</button>
+ <form id="links"><label for="url">YouTube or direct video link</label><input type="url" id="url" placeholder="https://" maxlength="3800" required><button class="accent">Check and load</button></form>
+ <button id="clear">End screening</button>
+</dialog>
+<dialog id="schedule">
+ <h2>Movie night</h2><form id="plan"><label for="date">Showtime in your local time</label><input id="date" type="datetime-local" required><button class="accent">Save showtime</button></form>
+ <button id="cancelPlan">Remove showtime</button><button onclick="this.closest('dialog').close()">Close</button>
+</dialog>
+<dialog id="stars">
+ <h2>Rate this movie</h2><div class="row" id="rating"></div><p id="scores"></p><button onclick="this.closest('dialog').close()">Done</button>
+</dialog>
+<dialog id="aspect"><h2>Aspect ratio</h2><div id="fits"></div><button onclick="this.closest('dialog').close()">Close</button></dialog>
+<input type="file" id="file" accept="video/*" hidden>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
+<script type="module" src="theatre.js?v=336"></script>
+</body></html>

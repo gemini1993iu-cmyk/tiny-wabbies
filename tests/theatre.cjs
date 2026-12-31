@@ -1,0 +1,90 @@
+// Run with node tests/theatre.cjs from repository root, with Playwright, Chromium and FFmpeg.
+// All Supabase traffic is simulated. Media capture, transport and decoding use real Chromium.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
+const {execFileSync}=require('node:child_process');
+const tmp=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'theatre-'));
+execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=480x270:rate=24','-f','lavfi','-i','sine=frequency=300','-t','26','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-c:a','libopus','-f','webm',tmp+'/film.webm']);
+const film=fs.readFileSync(tmp+'/film.webm');
+fs.rmSync(tmp,{recursive:true});
+const members=[{id:'a',display_name:'Brown Wabby'},{id:'b',display_name:'White Wabby'}];
+const pages=[],errors=[],posts=[],invitations=[];
+const r={seats:{},screening:'lobby',rev:0,ready:[],stalled:[],ratings:{},seconds:0,anchor:new Date().toISOString()};
+function emit(table,row){for(const p of pages)if(!p.isClosed())p.evaluate(([table,row])=>window.changes?.[table]?.({new:row}),[table,row]).catch(()=>{})}
+function rpc(id,{op,device,arg}){
+ if(op==='read')return {data:{room:r,clock:new Date().toISOString()}};
+ if(r.playing)r.seconds+=(Date.now()-Date.parse(r.anchor))/1000;
+ r.anchor=new Date().toISOString();r.rev++;
+ if(op==='join'){r.seats[id]=device;r.ready=r.ready.filter(u=>u!==id);r.playing=false}
+ if(op==='load')Object.assign(r,{screening:crypto.randomUUID(),source:arg,owner_id:id,ready:[],seconds:0,playing:false});
+ if(op==='ready')r.ready=arg?[...r.ready,id]:r.ready.filter(u=>u!==id);
+ if(op==='play'||op==='pause')r.playing=op==='play';
+ if(op==='seek')r.seconds=arg;
+ if(op==='rate')r.ratings[id]=arg;
+ if(op==='schedule')r.starts=arg.starts;
+ emit('theatre_room',r);
+ return {data:{room:r,clock:r.anchor}};
+}
+(async()=>{
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+try{
+ async function make(id,width){
+  const p=await browser.newPage({viewport:{width,height:810}});
+  pages.push(p);p.setDefaultTimeout(10000);
+  p.on('pageerror',e=>{console.log('error',e.message);errors.push(e.message)});
+  p.on('dialog',d=>d.accept());
+  await p.route('**/*',route=>{
+   const u=new URL(route.request().url()),path=u.pathname.slice(1);
+   if(u.hostname==='localhost'&&/^theatre[-.\w]+$/.test(path))return route.fulfill({path});
+   if(path.includes('wabbie-turn'))return route.fulfill({json:{iceServers:[{urls:'stun:127.0.0.1:3333'}]},headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'}});
+   return route.abort();
+  });
+  await p.exposeFunction('rpc',a=>rpc(id,a));
+  await p.exposeFunction('broadcast',msg=>{for(const other of pages)if(other!==p&&!other.isClosed())other.evaluate(m=>window.signal?.(m),msg).catch(()=>{})});
+  await p.exposeFunction('store',(table,data)=>{
+   if(!data)return {data:posts.slice().reverse()};
+   if(table==='messages'){invitations.push(data);return {data}}
+   const row={...data,id:crypto.randomUUID(),sender:id};posts.push(row);emit(table,row);return {data:row};
+  });
+  await p.addInitScript(({id,members})=>{
+   window.changes={};
+   window.supabase={createClient:()=>({
+    auth:{getSession:async()=>({data:{session:{user:{id}}}}),onAuthStateChange(){}},
+    rpc:(fn,args)=>window.rpc(args),removeAllChannels(){},
+    from(table){return {select(){return table==='members'?{data:members}:this},eq(){return this},order(){return this},limit(){return store(table)},insert(data){return table==='messages'?store(table,data):{select:()=>({single:()=>store(table,data)})}}}},
+    channel(){return {on(k,o,cb){if(o.table)window.changes[o.table]=cb;else window.signal=cb;return this},subscribe(cb){setTimeout(()=>cb('SUBSCRIBED'),20);return this},send:m=>broadcast(m)}}
+   })};
+  },{id,members});
+  await p.goto('http://localhost/theatre.html');
+  await p.waitForSelector('#entry');
+  assert.equal(await p.evaluate(()=>document.body.scrollWidth),width);
+  if(process.env.SHOTS)await p.screenshot({path:'/tmp/lobby'+width+'.jpg'});
+  return p;
+ }
+ const a=await make('a',1320),b=await make('b',390);
+ await a.click('#invite');assert.match(invitations[0].content,/theatre.html/);
+ await a.click('#calendar');await a.click('#plan button');await b.waitForSelector('#count');
+ await b.click('#count');await b.click('#cancelPlan');
+ await a.setInputFiles('#file',{name:'film.webm',mimeType:'video/webm',buffer:film});
+ await a.click('#ready');await b.click('#ready');await b.click('#play');
+ await b.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
+ await a.waitForFunction(()=>document.querySelector('#video').currentTime>1);
+ console.log('Decoded stream on guest');
+ await b.click('#skip');await a.waitForFunction(()=>document.querySelector('#video').currentTime>9);
+ await b.click('#play');await a.waitForFunction(()=>document.querySelector('#video').paused);
+ await b.click('#mic');await b.waitForSelector('#mic.active');
+ await a.waitForFunction(()=>document.querySelector('#voice').srcObject?.getAudioTracks().some(t=>!t.muted));
+ await a.click('#chat');await a.fill('#message','A moment');await a.press('#message','Enter');
+ await b.click('#chat');await b.waitForSelector('article');await b.getByText('Reply',{exact:true}).click();
+ await b.fill('#message','I saw it');await b.press('#message','Enter');
+ await a.waitForSelector('article:nth-child(2)');assert.equal(posts[1].reply,posts[0].id);
+ await b.click('#collapse');await b.click('#emote');await b.click('#reactions button:first-child');
+ await a.waitForSelector('#pops span');assert.ok(posts[2].at_sec>=9);
+ await a.click('#rate');await a.click('#rating button:last-child');await b.click('#rate');await b.click('#rating button:first-child');
+ await a.waitForFunction(()=>document.querySelector('#scores').textContent.includes('1/5'));
+ if(process.env.SHOTS)await a.screenshot({path:'/tmp/stars.jpg'});
+ await a.click('#stars > button');await b.click('#stars > button');
+ if(process.env.SHOTS)await a.screenshot({path:'/tmp/watch.jpg'});
+ await make('b',820);await b.waitForSelector('#take');
+ assert.deepEqual(errors,[]);console.log('PASS invites, schedule, playback, seek, voice, replies, reactions, ratings and device handover');
+} catch(e){for(const p of pages)console.log(await p.evaluate(()=>[...document.querySelectorAll('#signal,#status,#toast,#title,#ready,#play,#sub')].map(n=>n.textContent+' '+n.title)));throw e}finally{await browser.close()}
+})();
