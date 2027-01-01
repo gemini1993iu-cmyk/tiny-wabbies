@@ -90,29 +90,36 @@ try{
  // No interaction with the 8D panel before both renderers are active.
  for(const p of [a,b]){
   await p.waitForSelector('#spatial.active');
-  assert.equal(await p.locator('[data-mode="orbit"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await p.locator('[data-mode="cinema"]').getAttribute('aria-pressed'),'true');
  }
  await a.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
 
  await b.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.engine==='spectral'&&d.layout==='2'&&+d.stereoEnergy>.002&&+d.signal>.003});
  assert.equal(await b.locator('#video').evaluate(el=>el.muted),true);
  console.log('Guest film received non-identical stereo channels',await b.locator('#audioStatus').evaluate(el=>({...el.dataset})));
+ await b.waitForFunction(()=>document.querySelector('#audioStatus').dataset.shared==='true');
+ await a.click('#speaker');
+ assert.equal(await a.locator('#volume').inputValue(),'0');
+ await b.waitForTimeout(1200);
+ assert.ok(await b.locator('#audioStatus').evaluate(el=>el.dataset.shared==='true'&&+el.dataset.signal>.003),'host mute silenced shared mix');
+ await a.click('#speaker');
+ console.log('PASS one shared film mix before host mute');
  await b.click('#spatial');
  assert.ok(await b.locator('[data-mode="stereo"]').isDisabled());
  assert.ok(await b.locator('#bassImpact').isDisabled());
- await a.click('#spatial');await a.click('[data-mode="cinema"]');
- await b.waitForFunction(()=>document.querySelector('#audioStatus').textContent.includes('Cinema 3D'));
+ await a.click('#spatial');await a.click('[data-mode="orbit"]');
+ await b.waitForFunction(()=>document.querySelector('#audioStatus').textContent.includes('Orbit 8D'));
  await a.locator('#bassImpact').evaluate(el=>{el.value='.85';el.dispatchEvent(new Event('change'))});
  await b.waitForFunction(()=>+document.querySelector('#bassImpact').value===.85);
  await a.click('[data-mode="stereo"]');
  await b.waitForFunction(()=>!document.querySelector('#video').muted);
  await a.click('#audioReset');
- await b.waitForFunction(()=>document.querySelector('#video').muted&&+document.querySelector('#bassImpact').value===.6);
+ await b.waitForFunction(()=>document.querySelector('#video').muted&&+document.querySelector('#bassImpact').value===.6&&document.querySelector('#audioStatus').textContent.includes('Cinema 8D'));
  for(const p of [a,b])await p.locator('#audioPanel button[title="Close"]').click();
  await b.locator('#volume').evaluate(el=>{el.value='.35';el.dispatchEvent(new Event('input'))});
  assert.equal(await a.locator('#volume').inputValue(),'1');
  assert.equal(await b.locator('#volume').inputValue(),'0.35');
- console.log('PASS automatic Orbit, Brown-only settings, shared changes, personal volume and reset');
+ console.log('PASS automatic Cinema 8D, Brown-only settings, shared changes, personal volume and reset');
  await b.mouse.move(50,100);const guestSlider=await b.locator('#seek').boundingBox();await b.mouse.move(guestSlider.x+guestSlider.width*.65,guestSlider.y+guestSlider.height/2);
  await b.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
  console.log('Decoded stream, subtitles, audio graphs and scrub previews');

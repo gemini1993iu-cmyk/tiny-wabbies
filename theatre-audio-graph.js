@@ -1,6 +1,6 @@
-import {defaults} from './theatre-binaural.js?v=339';
-// Build 339: spectral primary/ambient upmix, native HRTF and short binaural room.
-// All processing is local to the listener; the film and microphone are never recorded here.
+import {defaults} from './theatre-binaural.js?v=340';
+// Build 340: spectral primary/ambient upmix, native HRTF and short binaural room.
+// The program bus contains the film only. Personal volume is applied downstream.
 const clamp=(n,min=0,max=1)=>Math.max(min,Math.min(max,Number.isFinite(+n)?+n:min));
 export function spatialMix(mode,intensity){
  const wet=mode==='stereo'?0:clamp(intensity);return {dry:1-wet,wet};
@@ -50,13 +50,13 @@ function makeMatrix(c,input){
  return {buses,aligned};
 }
 export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},forceFallback=false}={}){
- const input=gain(c),master=gain(c),native=stereo(c),nativeLevel=gain(c,1),processed=gain(c,0);
+ const input=gain(c),program=stereo(c),master=gain(c),native=stereo(c),nativeLevel=gain(c,1),processed=gain(c,0);
  input.channelCountMode='max';input.channelInterpretation='discrete';
- chain(input,native,nativeLevel,master);processed.connect(master);
+ chain(input,native,nativeLevel,program,master);processed.connect(program);
  let field,match,engine='matrix',buses,aligned;
  if(!forceFallback&&c.audioWorklet&&typeof AudioWorkletNode==='function'){
   try{
-   await c.audioWorklet.addModule(new URL('./theatre-spatial-worklet.js?v=339',import.meta.url));
+   await c.audioWorklet.addModule(new URL('./theatre-spatial-worklet.js?v=340',import.meta.url));
    field=new AudioWorkletNode(c,'wabby-spatial-field',{numberOfInputs:1,numberOfOutputs:9,outputChannelCount:[1,1,1,1,1,1,1,2,2],channelCountMode:'max',channelInterpretation:'discrete'});
    field.port.onmessage=({data})=>onLayout(data);
    match=new AudioWorkletNode(c,'wabby-match-level',{numberOfInputs:2,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
@@ -90,13 +90,15 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
  }
  // Only delayed reflections use generic HRTFs, keeping direct dialogue and
  // high-frequency transients free of parallel, phase-shifted copies.
- const ambient=[],front=[];
+ const ambient=[],front=[],dialogue=gain(c,0),earlyCenter=c.createDelay(.04);
+ earlyCenter.delayTime.value=.009;
+ chain(buses[0],earlyCenter,dialogue);speaker(dialogue,0,.18,1,true);
  for(let i=0;i<2;i++){
   const src=buses[3+i],ap=filter(c,'allpass',i?1750:1150),delay=c.createDelay(.04);
   delay.delayTime.value=i?.010:.007;
   const level=gain(c);chain(src,ap,delay,level);ambient.push(level);speaker(level,i?132:-132,.32);
   const early=c.createDelay(.04);early.delayTime.value=i?.006:.004;
-  const f=gain(c);chain(buses[1+i],early,f);chain(buses[0],gain(c,.32),early);front.push(f);speaker(f,i?52:-52,.1);
+  const f=gain(c);chain(buses[1+i],early,f);front.push(f);speaker(f,i?52:-52,.1);
  }
  const roomIn=mono(c),roomOut=gain(c,0),conv=c.createConvolver();conv.normalize=false;conv.buffer=roomImpulse(c);
  for(const [i,level] of [[0,.10],[1,.19],[2,.19],[3,.34],[4,.34]])chain(buses[i],gain(c,level),roomIn);
@@ -104,14 +106,15 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
  const heights=[];
  for(let i=0;i<2;i++){
   const feed=mono(c),d=c.createDelay(.06);d.delayTime.value=i?.019:.013;
-  chain(buses[3+i],gain(c,.52),feed);chain(buses[0],gain(c,.12),feed);
+  chain(buses[3+i],gain(c,.72),feed);chain(buses[1+i],gain(c,.18),feed);
   const h=gain(c,0);chain(feed,filter(c,'highpass',340),d,h);heights.push(h);speaker(h,i?105:-105,1.25,.52);
  }
- let settings={...defaults},mode='stereo';
+ let settings={...defaults},mode='stereo',started=false;
  function setMode(next,options={}){
   settings={...settings,...options};mode=next;const active=mode!=='stereo',m=spatialMix(mode,settings.intensity);
-  // Complementary output gains prevent the unaligned native route from doubling with the processed route.
-  smooth(nativeLevel.gain,active?0:1,c);smooth(processed.gain,active?1:0,c);
+  // Start on one path. Only crossfade on a deliberate mode change.
+  if(started){smooth(nativeLevel.gain,active?0:1,c);smooth(processed.gain,active?1:0,c)}
+  else{nativeLevel.gain.value=active?0:1;processed.gain.value=active?1:0;started=true}
   if(field)field.port.postMessage({...settings,mode});
   smooth(wet.gain,m.wet,c);smooth(dry.gain,1,c);
   const f=clamp(settings.speed,.4,1.7)/15;smooth(orbit.frequency,f,c);smooth(quadrature.frequency,f,c);
@@ -122,9 +125,11 @@ export async function createTheatreRenderer(c,{onLayout=()=>{},onError=()=>{},fo
    mods.forEach((g,i)=>smooth(g.gain,vals[i]*moving,c));
   }
   const detail=.8+.5*clamp(settings.detail),room=clamp(settings.room);
-  ambient.forEach(g=>smooth(g.gain,detail*(.13+.18*room),c));
-  front.forEach(g=>smooth(g.gain,(field?.08:.23)+room*.11,c));
-  smooth(roomOut.gain,room*.62,c);heights.forEach(g=>smooth(g.gain,room*.55,c));
+  const orbiting=mode==='orbit';
+  smooth(dialogue.gain,orbiting&&!settings.dialogueLock?.32:.055*room,c);
+  ambient.forEach(g=>smooth(g.gain,detail*((orbiting?.19:.11)+.17*room),c));
+  front.forEach(g=>smooth(g.gain,(orbiting?.32:field?.065:.15)+room*.10,c));
+  smooth(roomOut.gain,room*.62,c);heights.forEach(g=>smooth(g.gain,room*.72,c));
  }
- return {input,master,engine,setMode,dispose(){try{orbit.stop();quadrature.stop();field?.port.close();match?.port.close();input.disconnect();master.disconnect()}catch{}}};
+ return {input,program,master,engine,setMode,dispose(){try{orbit.stop();quadrature.stop();field?.port.close();match?.port.close();input.disconnect();master.disconnect()}catch{}}};
 }

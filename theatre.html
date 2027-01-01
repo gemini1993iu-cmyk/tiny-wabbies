@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=339">
+<link rel="stylesheet" href="theatre.css?v=340">
 </head>
 <body>
 <main id="cinema">
@@ -119,8 +119,8 @@
  <p id="audioOwner"></p>
  <div class="audio-modes">
   <button data-mode="stereo" aria-pressed="true"><strong>Original</strong><small>Unprocessed audio</small></button>
-  <button data-mode="cinema" aria-pressed="false"><strong>Cinema 3D</strong><small>Adaptive surround field</small></button>
-  <button data-mode="orbit" aria-pressed="false"><strong>Orbit 8D</strong><small>Moving surround field</small></button>
+  <button data-mode="cinema" aria-pressed="false"><strong>Cinema 8D</strong><small>Automatic scene audio</small></button>
+  <button data-mode="orbit" aria-pressed="false"><strong>Orbit 8D</strong><small>Moving reflections</small></button>
  </div>
  <div class="audio-controls">
   <label for="spatialIntensity">Immersion strength</label><input id="spatialIntensity" type="range" min="0" max="1" value="1" step=".02">
@@ -129,7 +129,7 @@
   <label for="roomDepth">Room depth</label><input id="roomDepth" type="range" min="0" max="1" value=".48" step=".04">
   <label for="orbitSpeed">Orbit speed</label><input id="orbitSpeed" type="range" min=".4" max="1.7" value=".8" step=".1">
  </div>
- <label class="check"><input id="dialogueLock" type="checkbox" checked> Keep centered dialogue in front during orbit</label>
+ <label class="check"><input id="dialogueLock" type="checkbox" checked> Keep dialogue reflections in front during Orbit</label>
  <button id="audioReset">Restore automatic 8D</button>
  <p id="audioStatus" role="status"></p><small>Headphones recommended. Volume, mute and voice chat stay personal.</small>
 </dialog>
@@ -142,5 +142,5 @@
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=339"></script>
+<script type="module" src="theatre.js?v=340"></script>
 </body></html>

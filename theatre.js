@@ -1,6 +1,6 @@
 import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
-import {createSpatialAudio} from './theatre-audio.js?v=339';
+import {createSpatialAudio} from './theatre-audio.js?v=340';
 import {createPreviews} from './theatre-preview.js?v=337';
 const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
 let video=$('video'),corsReady=false;
@@ -98,16 +98,22 @@ function retire(){
 function send(payload){
  if(live&&signal&&room)signal.send({type:'broadcast',event:'signal',payload:{...payload,from:device,to:room.seats[other.id]}}).catch(()=>{});
 }
+let sentMix=false;
 function beat(){
  if(!live||!room)return;
- send({hello:true,screen:room.screening,mic:!!mic,stream:!!capture,duration:duration(),time:position(),peer:linkState});
+ send({hello:true,screen:room.screening,mic:!!mic,stream:!!capture,canReceiveMix:true,rendered:sentMix,duration:duration(),time:position(),peer:linkState});
 }
 function packet({payload:p}){
  if(!live||!room||!p||!p.from||p.from!==room.seats[other.id]||p.to&&p.to!==device)return;
  if(p.bye){lastBeat=0;lost();return}
  const fresh=!present();lastBeat=Date.now();pausedForLoss=false;
  if(p.hello){
-  remoteInfo=p.screen===room.screening?p:{};
+  const previous=remoteInfo;
+  if(p.screen===room.screening){
+   remoteInfo=p;
+   if(guest()&&p.rendered!==previous.rendered)spatial.refresh();
+   if(capture&&p.canReceiveMix!==previous.canReceiveMix)publish().catch(error);
+  }
   if(fresh)beat();
   if(p.mic||mic||room.source?.type==='file')connect();
   if(fresh||p.mic!==lastPeer){lastPeer=p.mic;render()}
@@ -117,7 +123,7 @@ function packet({payload:p}){
 }
 let pending, generation=0,iceCache;
 function resetPeer(){
- generation++;pending=null;peer?.close();peer=null;linkState='';stats='';
+ generation++;sentMix=false;pending=null;peer?.close();peer=null;linkState='';stats='';
  film=new MediaStream();$('voice').srcObject=null;
  if(video.srcObject)video.srcObject=null;
  spatial.refresh();
@@ -160,9 +166,21 @@ async function connect(){
  })().catch(e=>{pending=null;error(e)});
  return pending;
 }
-async function publish(){
- if(!peer)return;
- await Promise.all([peer.replace(0,mic?.getAudioTracks()[0]||null),peer.replace(1,capture?.getVideoTracks()[0]||null),peer.replace(2,capture?.getAudioTracks()[0]||null)]);
+let publishing=Promise.resolve();
+function publish(){
+ // Serialize source changes so a late replaceTrack cannot label raw audio
+ // as processed after a film change, peer restart or suspended context.
+ publishing=publishing.catch(()=>{}).then(async()=>{
+  if(!peer)return;
+  const current=peer,id=room?.screening,raw=capture?.getAudioTracks()[0]||null;
+  let mix=capture&&remoteInfo.canReceiveMix?spatial.program():null;
+  await Promise.all([current.replace(0,mic?.getAudioTracks()[0]||null),current.replace(1,capture?.getVideoTracks()[0]||null)]);
+  if(current!==peer||id!==room?.screening)return;
+  try{await current.replace(2,mix||raw)}
+  catch(e){if(!mix)throw e;mix=null;await current.replace(2,raw)}
+  if(current===peer&&id===room?.screening&&sentMix!==!!mix){sentMix=!!mix;beat()}
+ });
+ return publishing;
 }
 function attachRemote(){
  if(!guest()||!film.getVideoTracks().length)return;
@@ -246,6 +264,7 @@ window.ondragover=e=>{e.preventDefault();root.classList.add('drag')};
 window.ondragleave=()=>root.classList.remove('drag');
 window.ondrop=e=>{e.preventDefault();root.classList.remove('drag');if(e.dataTransfer.files.length)choose(e.dataTransfer.files[0]).catch(error)};
 function stopFilm(){
+ sentMix=false;
  youtubeName='';intelligence.reset();previews.reset();const replaceVideo=spatial.dispose();corsReady=false;
  failure='';$('waiting').hidden=true;waiting=false;clearTimeout(bufferTimer);prepared=false;
  $('stars').close();player?.destroy?.();player=null;$('embed').replaceChildren();
@@ -626,7 +645,7 @@ async function init(){
 let filmMeta=null,filmHint=null,youtubeName='';
 function mediaInfo(){
  return {video,source:room?.source,screen:room?.screening,prepared,cors:corsReady,
-  guest:guest(),track:(guest()?film:capture)?.getAudioTracks()[0]||null,
+  guest:guest(),rendered:guest()&&remoteInfo.rendered,track:(guest()?film:capture)?.getAudioTracks()[0]||null,
   url:guest()?null:objectURL||video.currentSrc,duration:duration()};
 }
 function updateFilmPreview(meta,hint){
@@ -650,6 +669,6 @@ click('filmInfo',()=>{if(room?.source){updateFilmPreview(filmMeta,filmHint);$('f
 click('previewCard',()=>{$('filmInfo').click()});
 click('filmSearch',()=>{$('filmPanel').close();$('cc').click()});
 const intelligence=createIntelligence({position,video:()=>video,toast,canShow:()=>!!room?.source&&prepared&&!$('dock').hidden,onMeta:updateFilmPreview});
-const spatial=createSpatialAudio({getInfo:mediaInfo,toast,save:settings=>command('audio',settings)});
+const spatial=createSpatialAudio({getInfo:mediaInfo,toast,onProgram:()=>publish().catch(error),save:settings=>command('audio',settings)});
 const previews=createPreviews({getInfo:mediaInfo,send,clock});
 init().catch(e=>{$('sub').textContent=e.message;$('hello').textContent='Wabby Theatre'});

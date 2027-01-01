@@ -1,7 +1,7 @@
-import {createTheatreRenderer,spatialMix,speakerPosition} from './theatre-audio-graph.js?v=339';
-import {defaults} from './theatre-binaural.js?v=339';
+import {createTheatreRenderer,spatialMix,speakerPosition} from './theatre-audio-graph.js?v=340';
+import {defaults} from './theatre-binaural.js?v=340';
 export {spatialMix,speakerPosition};
-export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatreRenderer}){
+export function createSpatialAudio({getInfo,toast,save,onProgram=()=>{},makeRenderer=createTheatreRenderer}){
  const $=id=>document.getElementById(id),dialog=$('audioPanel'),status=$('audioStatus');
  const controls={intensity:'spatialIntensity',speed:'orbitSpeed',detail:'ambientDetail',bass:'bassImpact',room:'roomDepth'};
  const buttons=dialog.querySelectorAll('[data-mode]');
@@ -27,10 +27,10 @@ export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatr
   return '';
  }
  function describe(){
-  const name=mode==='orbit'?'Orbit 8D':'Cinema 3D';
+  const name=mode==='orbit'?'Orbit 8D':'Cinema 8D';
   const channels=layout===6?'5.1 input':layout===2?'Stereo input':layout===1?'Mono input':layout>2?layout+'-channel input':'';
   status.textContent=availability()||(failed?'Processing unavailable. Original audio is active.':pending?'8D starts with playback.':mode==='stereo'?'Original audio.':
-   [name,graph?.renderer.engine==='spectral'?'Auto level matching':'Compatibility mode',channels].filter(Boolean).join(' · '));
+   [name,graph?.shared?'Shared film mix':graph?.renderer.engine==='spectral'?'Auto level matching':'Compatibility mode',channels].filter(Boolean).join(' · '));
  }
  function applyVolume(n){
   volume=n;const el=getInfo().video;
@@ -43,10 +43,10 @@ export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatr
  }
  function release(){
   cancel();const old=graph;graph=null;mode='stereo';layout=0;failed=false;
-  for(const k of ['engine','layout','stereoEnergy','signal'])delete status.dataset[k];
+  for(const k of ['engine','layout','stereoEnergy','signal','shared'])delete status.dataset[k];
   ui();
   if(!old)return false;
-  old.source.disconnect();old.renderer.dispose();old.ctx.close().catch(()=>{});
+  old.program?.stop();old.source.disconnect();old.renderer.dispose();old.ctx.close().catch(()=>{});
   old.video.muted=old.wasMuted;old.video.volume=volume;
   return !old.guest;
  }
@@ -54,7 +54,11 @@ export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatr
  function mix(){
   if(!graph)return;
   mode=failed?'stereo':settings.mode;
-  graph.renderer.setMode(mode,settings);
+  // A file shared from a capable host already contains the complete scene.
+  // Keep the guest's gain and metering, but never spatialize it twice.
+  graph.shared=graph.guest&&!!getInfo().rendered;
+  status.dataset.shared=String(graph.shared);
+  graph.renderer.setMode(graph.shared?'stereo':mode,{...settings,passThrough:graph.shared});
   if(graph.guest)graph.video.muted=mode==='stereo'?graph.wasMuted:true;
   const level=graph.renderer.master.gain;level.cancelScheduledValues(graph.ctx.currentTime);level.value=graph.guest&&mode==='stereo'?0:volume;
   ui();describe();
@@ -82,6 +86,14 @@ export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatr
    graph={ctx,renderer,source,guest:!!i.guest,track:i.track,video:i.video,screen:i.screen,wasMuted:i.video.muted};
    source.connect(renderer.input);if(!i.guest)i.video.volume=1;
    pending=null;status.dataset.engine=renderer.engine;mix();
+   if(!i.guest&&i.source.type==='file'&&renderer.program&&ctx.createMediaStreamDestination){
+    try{
+     const stream=ctx.createMediaStreamDestination();renderer.program.connect(stream);
+     graph.program=stream.stream.getAudioTracks()[0];graph.destination=stream;
+     ctx.onstatechange=()=>{if(graph?.ctx===ctx)onProgram()};
+     onProgram();
+    }catch{} // Older browsers can still send captureStream audio.
+   }
   }catch(e){
    if(job&&job!==pending)return;
    failed=true;if(graph)mix();
@@ -126,7 +138,7 @@ export function createSpatialAudio({getInfo,toast,save,makeRenderer=createTheatr
  for(const [k,id] of Object.entries(controls))$(id).onchange=()=>publish({...settings,[k]:+$(id).value});
  $('dialogueLock').onchange=()=>publish({...settings,dialogueLock:$('dialogueLock').checked});
  $('audioReset').onclick=()=>publish(defaults);
- return {dispose(){revision='';queued=null;settings=confirmed=defaults;return release()},refresh,sync,volume:applyVolume,
+ return {program:()=>graph?.ctx.state==='running'&&graph.program?.readyState==='live'?graph.program:null,dispose(){revision='';queued=null;settings=confirmed=defaults;return release()},refresh,sync,volume:applyVolume,
   resume(){
    const ctx=graph?.ctx||pending?.ctx;
    if(ctx)ctx.resume().catch(()=>{if(graph?.ctx===ctx)toast('Tap Play to resume audio.')});

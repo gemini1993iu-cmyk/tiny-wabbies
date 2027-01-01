@@ -73,23 +73,79 @@ test('automatic matching restores attenuated programme level and contains linked
   assert.ok(Math.abs(10*Math.log10(after/before))<.45);
  }
 });
-test('moving bass preserves pressure, and opposed ambience survives a full orbit',async()=>{
- const {DirectField,defaults}=await import('../theatre-binaural.js'),rate=48000,d=new DirectField(rate);
- const stems=Array.from({length:8},(_,k)=>Array.from({length:k===7?2:1},()=>new Float32Array(128)));
- const out=[new Float32Array(128),new Float32Array(128)];
- for(let i=0;i<128;i++){stems[3][0][i]=Math.sin(i*.65)*.1;stems[4][0][i]=-stems[3][0][i]}
- for(let k=0;k<120;k++){
-  d.phase=2*Math.PI*k/120;
-  for(let j=0;j<14;j++)d.render(stems,out);
-  const power=out[0].reduce((s,v,i)=>s+v*v+out[1][i]**2,0)/256;
-  assert.ok(power>.00024,'ambience disappeared at '+k+' '+power);
+// Exercise the same WOLA output used in the actual worklet. Include the
+// previous 4.7 s and 14.1 s speaker crossings and every 200 ms around them.
+async function scene(channels,rate=48000,settings={}){
+ const {SpatialField,FFT_SIZE}=await core,{DirectField,defaults,MatchLevel}=await import('../theatre-binaural.js');
+ const f=new SpatialField(rate,DirectField),match=new MatchLevel(rate),length=channels[0].length;
+ f.direct.options={...defaults,...settings};
+ const block=Array.from({length:9},(_,i)=>Array.from({length:i>=7?2:1},()=>new Float32Array(128)));
+ const audio=[new Float32Array(128),new Float32Array(128)];
+ const result=[new Float32Array(length),new Float32Array(length)];
+ for(let p=0;p<length;p+=128){
+  f.process(channels.map(a=>a.subarray(p,p+128)),block);
+  match.process(block[8],block[7],audio);
+  for(let j=0;j<2;j++)result[j].set(audio[j].subarray(0,Math.min(128,length-p)),p);
  }
- const bass=new DirectField(rate);bass.phase=Math.PI/2;
- let total=0,diff=0;
- for(let p=0;p<rate;p+=128){
-  for(let i=0;i<128;i++){stems[3][0][i]=stems[4][0][i]=0;stems[5][0][i]=stems[6][0][i]=.15*Math.sin(2*Math.PI*55*(p+i)/rate)}
-  bass.render(stems,out);
-  for(let i=0;i<128;i++){total+=out[0][i]**2;diff+=(out[0][i]-out[1][i])**2}
+ return {result,direct:f.direct,delay:FFT_SIZE+match.look};
+}
+function tone(a,hz,p,size,rate=48000){
+ let x=0,y=0;
+ for(let j=0;j<size;j++){
+  const phase=2*Math.PI*hz*j/rate,v=a[p+j]*(1-Math.cos(2*Math.PI*j/size));
+  x+=v*Math.cos(phase);y+=v*Math.sin(phase);
  }
- assert.equal(defaults.mode,'orbit');assert.ok(total/rate>.01&&diff/rate>.00005);
+ return 2*Math.hypot(x,y)/size;
+}
+test('automatic Cinema protects every 200 ms of quiet opposed ambience over 20 seconds',async()=>{
+ const {defaults}=await import('../theatre-binaural.js');assert.equal(defaults.mode,'cinema');
+ const size=9600,n=size*100;
+ const channels=[0,1].map(ch=>Float32Array.from({length:n},(_,i)=>{
+  const t=2*Math.PI*i/48000;
+  return .16*Math.sin(55*t)+.09*Math.sin(700*t)+(ch?-1:1)*.0002*Math.sin(2250*t)+.04*Math.sin((ch?2800:1500)*t);
+ }));
+ const {result}=await scene(channels);
+ const summary={};
+ for(const [hz,ref] of [[55,.16],[700,.09],[2250,.0002],[1500,.04/Math.SQRT2],[2800,.04/Math.SQRT2]]){
+  const levels=[];
+  for(let p=size;p<n;p+=size){
+   const value=Math.hypot(...result.map(a=>tone(a,hz,p,size)))/Math.SQRT2;
+   levels.push(20*Math.log10(value/ref));
+  }
+  const lo=Math.min(...levels),hi=Math.max(...levels);
+  summary[hz]=[lo.toFixed(3),hi.toFixed(3)];
+  assert.ok(lo>-.95&&hi<1.65,hz+' Hz '+lo+' to '+hi);
+ }
+ console.log('Direct + matcher, dB relative to source by frequency',summary);
+});
+test('measured cues mirror correctly, protect directional attacks and respond to scene content',async()=>{
+ const left=sine(970,.14),zero=new Float32Array(left.length);
+ const a=await scene([left,zero]),b=await scene([zero,left]);
+ for(let i=0;i<left.length;i+=11)assert.ok(Math.abs(a.result[0][i]-b.result[1][i])<1e-6);
+ assert.ok(rms(a.result[1])>.003&&rms(a.result[1])<rms(a.result[0])*.8);
+ const center=await scene([left]),amb=await scene([left,Float32Array.from(left,v=>-v)]);
+ assert.deepEqual(center.result[0],center.result[1]);
+ assert.ok(center.direct.focus>.8&&amb.direct.space<.5);
+ const impulse=zero.slice();impulse[8000]=.5;
+ const hit=await scene([impulse,zero]);
+ assert.ok(hit.result[0][8000+hit.delay]>.45);
+});
+test('5.1 rear cues differ from fronts and retain LFE and screen center',async()=>{
+ const z=new Float32Array(24064),t=sine(870,.13),b=sine(50,.2);
+ const a=await scene([t,z,z,z,z,z]),s=await scene([z,z,z,z,t,z]),c=await scene([z,z,t,b,z,z]);
+ assert.ok(rms(s.result[1])>.002);
+ const rmsA=rms(a.result[0]),rmsS=rms(s.result[0]);
+ // Compare the complex response. Ear timing can differ even at equal RMS.
+ const difference=rms(a.result[1].map((v,i)=>v/rmsA-s.result[1][i]/rmsS));
+ assert.ok(difference>.1,'front/rear difference '+difference);
+ assert.deepEqual(c.result[0],c.result[1]);
+ assert.ok(tone(c.result[0],50,9600,9600)>.13&&tone(c.result[0],870,9600,9600)>.085);
+});
+test('limiter sees intersample overshoots even when samples are below the ceiling',async()=>{
+ const {MatchLevel}=await import('../theatre-binaural.js'),m=new MatchLevel(48000);
+ const x=Float32Array.from({length:48000},(_,i)=>1.22*Math.sin(Math.PI*(i*.5+.25)));
+ const y=[x.slice(),x.slice()];
+ m.process([x,x],[x,x],y);
+ assert.ok(Math.max(...x)<.9);
+ assert.ok(Math.max(...y[0].subarray(4096))*Math.SQRT2<.983);
 });
