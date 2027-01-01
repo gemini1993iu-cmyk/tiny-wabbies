@@ -158,3 +158,30 @@ test('short stalls release only the local seat and no longer force a seven secon
  assert.equal(run('JSON.stringify(ops)'),'[["buffer",true],["buffer",false]]');
  assert.equal(run('session.attempts'),0);
 });
+test('user pause during recovery wins and a later seek is respected on the fresh decoder',async()=>{
+ const {run,elements,timers}=playback();
+ const v=elements.video;
+ v.error={code:2};v.onerror();
+ const retry=timers.get(run('session.retry'));
+ run("room.playing=false;room.stalled=[];room.seconds=1300;waiting=false;bufferRequest=null");
+ v.cloneNode=()=>({...v,error:null,readyState:0,currentTime:0});v.replaceWith=()=>{};
+ await retry.fn();
+ assert.equal(run('video!==document.getElementById("video")'),true);
+ run('video.onloadedmetadata()');
+ assert.equal(run('video.currentTime'),1300);
+ run('video.readyState=2;video.onloadeddata()');
+ assert.equal(run('prepared'),false);
+ run('video.readyState=4;video.oncanplay()');
+ assert.equal(run('prepared'),true);
+ assert.equal(run('video.paused'),true);
+ assert.equal(run('room.playing'),false);
+});
+test('a recovered frame alone cannot renew the retry budget, sustained playback can',()=>{
+ const {run,elements}=playback();
+ const v=elements.video;
+ run('session.attempts=2;session.restoredAt=1234');
+ v.currentTime=1235;v.ontimeupdate();
+ assert.equal(run('session.attempts'),2);
+ v.currentTime=1247;v.ontimeupdate();
+ assert.equal(run('session.attempts'),0);
+});
