@@ -3,17 +3,23 @@ export const previewTime=(t,d)=>Math.min(Math.max(0,Math.round(t/2)*2),Math.max(
 const validImage=s=>typeof s==='string'&&s.length<35000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(s);
 export function createPreviews({getInfo,send,clock}){
  const $=id=>document.getElementById(id),seek=$('seek'),popup=$('seekPreview'),img=$('previewImage'),label=$('previewTime'),dock=$('dock');
- let decoder,decoderSrc='',ready=null,epoch=0,busy=false,queued=null,timer,desired=null,remoteAt=0,requestAt=0,serial=0,pendingRemote;
+ let idle,decoder,decoderSrc='',ready=null,epoch=0,busy=false,queued=null,timer,desired=null,remoteAt=0,requestAt=0,serial=0,pendingRemote;
  const cache=new Map();
+ function releaseDecoder(){
+  clearTimeout(idle);ready=null;decoderSrc='';
+  if(decoder){decoder.pause();decoder.removeAttribute('src');decoder.load();decoder=null}
+ }
  function clearDecoder(){
   epoch++;clearTimeout(timer);queued=null;ready=null;busy=false;cache.clear();decoderSrc='';desired=null;pendingRemote=null;remoteAt=0;requestAt=0;popup.hidden=true;
-  if(decoder){decoder.pause();decoder.removeAttribute('src');decoder.load();decoder=null}
+  releaseDecoder();
  }
  function remember(key,image){if(!validImage(image))return;cache.set(key,image);if(cache.size>80)cache.delete(cache.keys().next().value)}
  function display(key,image){if(desired?.key!==key||popup.hidden)return;img.hidden=!image;if(image)img.src=image;else img.removeAttribute('src')}
  function getDecoder(i){
   if(!i.url||!i.cors&&i.source?.type==='url')return null;
+  clearTimeout(idle);
   if(decoder&&decoderSrc===i.url)return ready;
+  releaseDecoder();
   const el=decoder=document.createElement('video');decoderSrc=i.url;el.muted=true;el.playsInline=true;el.preload='metadata';
   if(i.source.type==='url')el.crossOrigin='anonymous';
   ready=new Promise((resolve,reject)=>{
@@ -47,8 +53,15 @@ export function createPreviews({getInfo,send,clock}){
    const image=canvas.toDataURL('image/jpeg',.55);if(!validImage(image))return;
    remember(job.key,image);display(job.key,image);
    if(job.remote)send({previewResponse:{screen:i.screen,token:job.remote,t:job.t,image}});
-  }catch{/* CORS restrictions and unsupported frame seeks leave the timestamp visible. */}
-  finally{if(generation===epoch){busy=false;const next=queued;queued=null;if(next)capture(next)}}
+  }catch{if(generation===epoch)releaseDecoder()}
+  finally{
+   if(generation===epoch){
+    busy=false;const next=queued;queued=null;
+    if(next)capture(next);
+    // Retain thumbnails but release the second full-resolution decoder.
+    else if(decoder)idle=setTimeout(releaseDecoder,4000);
+   }
+  }
  }
  function loadAt(t){
   const i=getInfo();if(!i.source||!i.duration||!i.prepared)return;

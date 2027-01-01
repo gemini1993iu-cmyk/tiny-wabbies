@@ -3,7 +3,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const tmp=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'theatre-'));
-execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=480x270:rate=24','-f','lavfi','-i','aevalsrc=0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2100*t)|0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2900*t):s=48000','-t','26','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-c:a','libopus','-f','webm',tmp+'/film.webm']);
+execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=480x270:rate=24','-f','lavfi','-i','aevalsrc=0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2100*t)|0.12*sin(2*PI*55*t)+0.09*sin(2*PI*700*t)+0.035*sin(2*PI*2900*t):s=48000','-t','96','-c:v','libvpx','-deadline','realtime','-cpu-used','8','-c:a','libopus','-f','webm',tmp+'/film.webm']);
 const film=fs.readFileSync(tmp+'/film.webm');
 fs.rmSync(tmp,{recursive:true});
 const members=[{id:'a',display_name:'Brown Wabby'},{id:'b',display_name:'White Wabby'}];
@@ -13,7 +13,7 @@ const r={audio_controller:'a',audio_settings:null,seats:{},screening:'lobby',rev
 function emit(table,row){for(const p of pages)if(!p.isClosed())p.evaluate(([table,row])=>window.changes?.[table]?.({new:row}),[table,row]).catch(()=>{})}
 function rpc(id,{op,device,arg}){
  if(op==='read'||op==='pulse')return {data:{room:r,clock:new Date().toISOString()}};
- if(r.playing)r.seconds+=(Date.now()-Date.parse(r.anchor))/1000;
+ if(r.playing&&!r.stalled.length)r.seconds+=(Date.now()-Date.parse(r.anchor))/1000;
  r.anchor=new Date().toISOString();r.rev++;
  if(op==='join'){r.seats[id]=device;r.ready=r.playing&&r.ready.length===1?[]:r.ready.filter(u=>u!==id);r.playing=false}
  if(op==='play_solo'){assert.equal(Object.keys(r.seats).length,1);assert.equal(r.ready.length,0);r.ready=[id];r.playing=true}
@@ -22,7 +22,8 @@ function rpc(id,{op,device,arg}){
  if(op==='clear')Object.assign(r,{screening:crypto.randomUUID(),source:null,owner_id:null,ready:[],seconds:0,playing:false});
  if(op==='load')Object.assign(r,{audio_settings:null,screening:crypto.randomUUID(),source:arg,owner_id:id,ready:[],seconds:0,playing:false});
  if(op==='ready')r.ready=arg?[...r.ready,id]:r.ready.filter(u=>u!==id);
- if(op==='play'||op==='pause')r.playing=op==='play';
+ if(op==='buffer'){r.stalled=r.stalled.filter(u=>u!==id);if(r.playing&&arg)r.stalled.push(id)}
+ if(op==='play'||op==='pause'){r.playing=op==='play';if(!r.playing){r.stalled=[];if(r.ready.length===1)r.ready=[]}}
  if(op==='seek')r.seconds=arg;
  if(op==='rate')r.ratings[id]=arg;
  if(op==='schedule')r.starts=arg.starts;
@@ -91,6 +92,22 @@ try{
  await a.waitForSelector('#play:enabled');assert.ok(await a.locator('#ready').isHidden());
  await a.click('#play');await a.waitForFunction(()=>document.querySelector('#video').currentTime>.5);
  assert.ok(r.playing);assert.deepEqual(r.ready,['a']);
+ // Force a real HTMLMediaElement failure while the room is still playing.
+ // A replacement decoder must read the original local file at the room clock.
+ await a.locator('#seek').evaluate(el=>{el.value='65';el.dispatchEvent(new Event('change'))});
+ await a.waitForFunction(()=>document.querySelector('#video').currentTime>66);
+ const soloId=r.screening;
+ await a.evaluate(()=>{
+  const v=window.previousVideo=document.querySelector('#video');
+  v.addEventListener('error',()=>window.mediaFailure=v.error?.code,{once:true});
+  v.src='data:video/webm;base64,AAAA';
+ });
+ await a.waitForFunction(()=>{
+  const v=document.querySelector('#video');
+  return window.mediaFailure&&v!==window.previousVideo&&!v.paused&&v.currentTime>67&&v.readyState>=2;
+ });
+ assert.equal(r.screening,soloId);assert.deepEqual(r.ready,['a']);assert.deepEqual(r.stalled,[]);
+ console.log('PASS real browser media error and automatic solo recovery after minute one',await a.evaluate(()=>window.mediaFailure));
  const b=await make('b',390);
  await a.waitForFunction(()=>document.querySelector('#video').paused&&!document.querySelector('#ready').hidden);
  assert.equal(r.playing,false);assert.ok(await a.locator('#play').isDisabled());
@@ -127,6 +144,25 @@ try{
  assert.equal(await b.locator('#video').evaluate(el=>el.muted),true);
  console.log('Guest film received non-identical stereo channels',await b.locator('#audioStatus').evaluate(el=>({...el.dataset})));
  await b.waitForFunction(()=>document.querySelector('#audioStatus').dataset.shared==='true');
+ const sharedId=r.screening;
+ const frameCount=()=>b.locator('#video').evaluate(v=>v.getVideoPlaybackQuality().totalVideoFrames);
+ const before=await frameCount();
+ const resumeAt=await a.evaluate(()=>{
+  const v=window.previousVideo=document.querySelector('#video');
+  const at=v.currentTime;
+  Object.defineProperty(v,'error',{configurable:true,value:{code:3}});
+  v.dispatchEvent(new Event('error'));return at;
+ });
+ await a.waitForFunction(at=>{
+  const v=document.querySelector('#video');
+  return v!==window.previousVideo&&v.currentTime>at+1&&!v.paused&&v.readyState>=2;
+ },resumeAt);
+ await b.waitForFunction(n=>document.querySelector('#video').getVideoPlaybackQuality().totalVideoFrames>n+8,before);
+ await b.waitForFunction(()=>{const d=document.querySelector('#audioStatus').dataset;return d.shared==='true'&&+d.signal>.003});
+ await a.waitForSelector('#spatial.active');await a.waitForSelector('#cc.active');
+ assert.equal(r.screening,sharedId);assert.deepEqual(r.stalled,[]);assert.equal(r.ready.length,2);
+ assert.ok(r.playing);assert.equal(await a.locator('#waiting').isVisible(),false);
+ console.log('PASS shared decoder restart with fresh video frames, 8D, captions, room and Ready state');
  await a.click('#speaker');
  assert.equal(await a.locator('#volume').inputValue(),'0');
  await b.waitForTimeout(1200);

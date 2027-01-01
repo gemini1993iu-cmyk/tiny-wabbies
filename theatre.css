@@ -174,3 +174,6 @@ dialog p{margin:12px 0}
 .demo-volume input{flex:1;accent-color:var(--iris)}
 #demoPlay{width:100%;min-height:44px}
 #demoPanel>small{display:block;text-align:center;margin-top:12px}
+#repairActions{pointer-events:auto;flex-wrap:wrap;justify-content:center}
+#repairActions button{border:1px solid var(--line);padding:8px 14px}
+#waiting:has(#repairActions:not([hidden])){overflow:auto;pointer-events:auto;z-index:4;padding:16px;justify-content:safe center}

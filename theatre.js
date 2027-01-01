@@ -1,8 +1,8 @@
 import {createAudioTest} from './theatre-demo.js?v=341';
 import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
-import {createSpatialAudio} from './theatre-audio.js?v=340';
-import {createPreviews} from './theatre-preview.js?v=337';
+import {createSpatialAudio} from './theatre-audio.js?v=342';
+import {createPreviews} from './theatre-preview.js?v=342';
 const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
 let video=$('video'),corsReady=false;
 const paths={
@@ -78,6 +78,7 @@ function apply(next){
  if(!live||room&&room.rev>=next.rev)return;
  if(next.seats[me.id]!==device)return retire();
  const old=room;room=next;
+ if(!room.playing&&waiting){waiting=false;bufferRequest=null;clearTimeout(bufferTimer)}
  if(room.playing)audioTest.stop();
  if(old?.seats[other.id]!==room.seats[other.id]){
   lastBeat=0;remoteInfo={};resetPeer();
@@ -118,6 +119,7 @@ function packet({payload:p}){
    if(guest()&&p.rendered!==previous.rendered)spatial.refresh();
    if(capture&&p.canReceiveMix!==previous.canReceiveMix)publish().catch(error);
   }
+  if(!capture)shareFile();
   if(fresh){
    beat();
    if(soloPlaying())command('away').catch(error);
@@ -196,7 +198,8 @@ function attachRemote(){
 }
 function lost(){
  if(!room||!live||pausedForLoss)return;
- pausedForLoss=true;remoteInfo={};resetPeer();
+ pausedForLoss=true;remoteInfo={};resetPeer();clearCapture();
+ if(localFile&&prepared)failure='';
  if((room.playing&&!soloPlaying())||room.ready.length===2){video.pause();player?.pauseVideo?.();command('away').catch(error)}
  render();
 }
@@ -242,7 +245,7 @@ function inspect(url,cors=false,timeout=18000){
 async function choose(input){
  if(!live||loading)return;
  const initial=room.screening;
- const resume=mine()&&room.source?.type==='file'&&!objectURL&&input instanceof File&&input.name.slice(0,200)===room.source.name&&input.size===room.source.size;
+ const resume=mine()&&room.source?.type==='file'&&(!objectURL||session?.failed)&&input instanceof File&&input.name.slice(0,200)===room.source.name&&input.size===room.source.size;
  if(!resume&&room.source&&!confirm('Replace this screening for both of you? Its chat and ratings will leave the player.'))return;
  loading=true;$('options').close();toast('Checking video…');
  let url;
@@ -254,6 +257,9 @@ async function choose(input){
   if(src.type!=='youtube')await inspect(url||src.url);
   if(!live||room.screening!==initial)throw Error('Screening changed. Select your source again.');
   if(resume){
+   if(session?.failed){
+    localFile=input;await retryFilm();return;
+   }
    selected=input;await loadFilm(room.screening);return;
   }
   selected=local?input:null;
@@ -270,17 +276,182 @@ click('clear',()=>{if(confirm('End this screening for both of you?')){$('options
 window.ondragover=e=>{e.preventDefault();root.classList.add('drag')};
 window.ondragleave=()=>root.classList.remove('drag');
 window.ondrop=e=>{e.preventDefault();root.classList.remove('drag');if(e.dataTransfer.files.length)choose(e.dataTransfer.files[0]).catch(error)};
+// A media error terminates the browser's decoder, not the screening. Tie
+// callbacks and timers to this exact source, including same-screen retries.
+let localFile=null,session=null,bufferRequest=null;
+function clearCapture(){
+ if(!capture)return;
+ capture.onaddtrack=null;
+ capture.getTracks().forEach(track=>track.stop());capture=null;
+}
+function clearVideo(replace){
+ clearCapture();
+ video.onwaiting=video.oncanplay=video.onerror=video.onended=video.onloadeddata=null;
+ video.onloadedmetadata=video.onseeked=video.onplaying=video.ontimeupdate=null;
+ video.pause();video.srcObject=null;video.removeAttribute('src');video.removeAttribute('crossorigin');video.load();
+ if(replace){
+  const old=video;video=old.cloneNode(false);old.replaceWith(video);
+  video.volume=+$('volume').value;
+ }
+ if(objectURL)URL.revokeObjectURL(objectURL);
+ objectURL=null;
+}
+function cancelSession(){
+ if(session){clearTimeout(session.retry);clearTimeout(session.watch);session=null}
+ clearTimeout(bufferTimer);bufferRequest=null;waiting=false;seeking=false;
+}
+function current(s,el){return live&&s===session&&s.id===room?.screening&&(!el||el===video)}
+function shareFile(){
+ if(!localFile||!present()||capture||!prepared||!session||failure)return;
+ try{
+  const stream=capture=(video.captureStream||video.mozCaptureStream).call(video);
+  if(!stream.getVideoTracks().length)throw Error();
+  stream.onaddtrack=()=>{if(stream===capture){spatial.refresh();publish().catch(error)}};
+  publish().then(beat).catch(error);connect();
+ }catch{
+  clearCapture();
+  failure='This device cannot share the file. Try desktop Chrome or Edge.';render();
+ }
+}
+function mediaMessage(code,local){
+ if(code===3)return 'The browser could not decode this section. Retry or skip ahead five seconds.';
+ if(code===2)return local?'The file could not be read. Check that it is still available.':'The video connection was interrupted. Check the network or link.';
+ if(code===4)return local?'The browser cannot read this file or codec.':'The video link may have expired or the format is unsupported.';
+ return 'Playback was interrupted. Try again from your saved position.';
+}
+// Hold the shared clock until the same viewer has decodable frames again.
+// Serialize a quick canplay behind an in-flight buffer RPC.
+function holdClock(){
+ if(waiting)return bufferRequest;
+ if(!room?.playing||guest())return;
+ waiting=true;
+ const request=command('buffer',true).catch(e=>{
+  if(bufferRequest===request){waiting=false;error(e)}
+ });
+ return bufferRequest=request;
+}
+function releaseClock(){
+ clearTimeout(bufferTimer);
+ if(!waiting)return;
+ waiting=false;
+ const request=bufferRequest;
+ request?.then(()=>{
+  if(request!==bufferRequest||waiting||!live)return;
+  bufferRequest=null;
+  if(room?.stalled.includes(me.id))command('buffer',false).catch(error);
+ });
+}
+function recover(s,code){
+ if(!current(s)||s.retry||s.failed)return;
+ clearTimeout(s.watch);clearTimeout(bufferTimer);
+ const el=video;
+ // Keep a good playhead even if the media element resets to zero on error.
+ if(!s.recovering){
+  s.at=el.currentTime||s.last||target();
+  s.length=duration()||s.length;s.recovering=true;
+ }
+ s.code=code;prepared=false;seeking=false;el.pause();
+ $('unlock').hidden=true;
+ previews.reset();
+ if(s.attempts>=3||(!s.started&&code===4)){
+  s.failed=true;s.recovering=false;
+  failure=mediaMessage(code,!!localFile);
+  if(room.playing)command('pause').catch(error);
+  bufferRequest=null;waiting=false;render();return;
+ }
+ const delay=[250,900,2100][s.attempts++];
+ const hold=holdClock();
+ s.retry=setTimeout(async()=>{
+  await hold;
+  if(!current(s,el))return;
+  s.retry=null;restart(s);
+ },delay);
+ render();
+}
+function restart(s){
+ if(!current(s))return;
+ clearTimeout(s.watch);
+ // Release decoder, preview and audio resources. Keep the File itself,
+ // captions, shared settings, volume and WebRTC peer across reloads.
+ prepared=false;failure='';previews.reset();spatial.detach();
+ clearVideo(true);
+ // A direct link's later range requests may lack CORS headers. The
+ // final retry uses ordinary media playback with no Web Audio attachment.
+ if(!localFile&&s.attempts>=3)corsReady=false;
+ openVideo(s);
+}
+function openVideo(s){
+ const el=video;
+ if(localFile)objectURL=URL.createObjectURL(localFile);
+ if(corsReady)el.crossOrigin='anonymous';
+ let attached=false;
+ function ready(){
+  if(!current(s,el)||attached||s.retry||s.failed||el.error||el.seeking||el.readyState<2)return;
+  if(s.recovering&&el.readyState<3)return;
+  attached=true;clearTimeout(s.watch);
+  if(s.recovering){
+   s.recovering=false;s.restoredAt=el.currentTime;
+   releaseClock();
+  }
+  s.started=true;s.length=duration();prepared=true;failure='';
+  shareFile();
+  spatial.refresh();render();sync();
+ }
+ el.onerror=()=>{
+  if(!current(s,el)||s.failed||s.retry)return;
+  const code=el.error?.code||2;
+  if(corsReady&&!s.started){
+   corsReady=false;el.removeAttribute('crossorigin');el.src=direct(room.source.url).url;return;
+  }
+  recover(s,code);
+ };
+ el.onloadedmetadata=()=>{
+  if(!current(s,el)||!s.recovering||s.retry||s.failed)return;
+  // Seek before the first frame so a retry never starts playing at zero.
+  const at=room.stalled.includes(me.id)||!room.playing?target():s.at;
+  if(at>0&&duration())el.currentTime=Math.min(at,Math.max(0,duration()-.05));
+ };
+ el.onended=()=>{if(current(s,el)&&prepared)ended()};
+ el.onwaiting=()=>{if(current(s,el)&&prepared)buffer(true)};
+ el.oncanplay=el.onplaying=()=>{
+  if(!current(s,el)||s.retry||s.failed)return;
+  ready();if(prepared)buffer(false);
+ };
+ el.onloadeddata=el.onseeked=ready;
+ el.ontimeupdate=()=>{
+  if(!current(s,el)||!prepared||el.seeking)return;
+  s.last=el.currentTime;
+  // Loading a single frame doesn't prove we've passed a broken segment.
+  if(s.attempts&&el.currentTime>=s.restoredAt+12)s.attempts=0;
+ };
+ if(s.recovering)s.watch=setTimeout(()=>{if(current(s,el)&&!attached)recover(s,s.code)},15000);
+ el.src=objectURL||direct(room.source.url).url;
+}
+async function retryFilm(skip=0){
+ const s=session;
+ if(!s?.failed||!current(s))return;
+ const at=Math.min(s.at+skip,Math.max(0,(s.length||Infinity)-.1));
+ s.failed=false;s.recovering=true;s.attempts=0;failure='';render();
+ try{
+  await command('seek',at);
+  if(!current(s))return;
+  s.at=at;restart(s);
+ }catch(e){
+  if(current(s)){s.failed=true;s.recovering=false;failure=mediaMessage(s.code,!!localFile);render()}
+  error(e);
+ }
+}
+click('retryFilm',()=>retryFilm());click('skipDamage',()=>retryFilm(5));
+click('reopenFile',()=>$('file').click());
+
 function stopFilm(){
+ cancelSession();localFile=null;
  audioTest.stop();sentMix=false;
  youtubeName='';intelligence.reset();previews.reset();const replaceVideo=spatial.dispose();corsReady=false;
  failure='';$('waiting').hidden=true;waiting=false;clearTimeout(bufferTimer);prepared=false;
  $('stars').close();player?.destroy?.();player=null;$('embed').replaceChildren();
- capture?.getTracks().forEach(t=>t.stop());capture=null;publish().catch(error);
- video.onwaiting=video.oncanplay=video.onerror=video.onended=video.onloadeddata=null;
- video.pause();video.srcObject=null;video.removeAttribute('src');video.removeAttribute('crossorigin');video.load();
- if(replaceVideo){const old=video;video=old.cloneNode(false);old.replaceWith(video);video.volume=+$('volume').value;}
- if(objectURL)URL.revokeObjectURL(objectURL);
- objectURL=null;video.hidden=true;video.style.cssText='';
+ clearVideo(replaceVideo);publish().catch(error);
+ video.hidden=true;video.style.cssText='';
  $('welcome').hidden=false;$('embed').hidden=$('dock').hidden=$('unlock').hidden=$('reactions').hidden=true;
  root.classList.remove('youtube','immersive','sleep');
 }
@@ -331,40 +502,15 @@ async function loadFilm(id){
   if(!selected||selected.name.slice(0,200)!==src.name||selected.size!==src.size){
    $('welcome').hidden=false;video.hidden=$('dock').hidden=true;render();return;
   }
-  objectURL=URL.createObjectURL(selected);selected=null;
+  localFile=selected;selected=null;
  }
- // Only attach Web Audio to a direct source that has independently passed a CORS load.
+ const s=session={id,attempts:0,started:false,last:0,at:0};
  if(src.type==='url'){
   const supported=await inspect(direct(src.url).url,true,6500).then(()=>true,()=>false);
-  if(id!==room?.screening||!live)return;
-  corsReady=supported;if(corsReady)video.crossOrigin='anonymous';
+  if(!current(s))return;
+  corsReady=supported;
  }
- video.onerror=()=>{
-  if(id!==room?.screening)return;
-  if(src.type==='url'&&corsReady&&!prepared){
-   corsReady=false;video.removeAttribute('crossorigin');video.src=direct(src.url).url;return;
-  }
-  failed('Video unavailable on this device. Check the format or link.');
- };
- video.onended=ended;
- video.onwaiting=()=>buffer(true);
- video.oncanplay=()=>buffer(false);
- video.onloadeddata=async()=>{
-  if(room?.screening!==id)return;
-  if(objectURL){
-   try{
-    capture=(video.captureStream||video.mozCaptureStream).call(video);
-    if(!capture.getVideoTracks().length)throw Error();
-    capture.onaddtrack=()=>{spatial.refresh();publish().catch(error)};
-    await publish();beat();connect();
-   }catch{
-    capture?.getTracks().forEach(t=>t.stop());capture=null;
-    if(present())return failed('Cannot stream this file on this device. Try desktop Chrome or Edge.');
-   }
-  }
-  prepared=true;spatial.refresh();render();sync();
- };
- video.src=objectURL||direct(src.url).url;
+ openVideo(s);
 }
 function duration(){
  const n=guest()?remoteInfo.duration:player?player.getDuration?.():video.duration;
@@ -375,17 +521,25 @@ function position(){
  return guest()?target():(player?player.getCurrentTime?.():video.currentTime)||0;
 }
 function buffer(on){
- if(on&&waiting)return;
- clearTimeout(bufferTimer);
  if(!live||!room||guest())return;
- if(on&&room.playing&&!waiting){
-  bufferTimer=setTimeout(()=>{
-   if(!room?.playing)return;
-   waiting=true;command('buffer',true).catch(e=>{waiting=false;error(e)});
-   // Paused embedded players may not emit another canplay event.
-   bufferTimer=setTimeout(()=>buffer(false),7000);
-  },750);
- }else if(!on&&waiting){waiting=false;command('buffer',false).catch(error)}
+ if(!on){
+  if(session&&prepared)clearTimeout(session.watch);
+  releaseClock();return;
+ }
+ if(waiting||!room.playing)return;
+ clearTimeout(bufferTimer);
+ const s=session,el=video;
+ bufferTimer=setTimeout(()=>{
+  if(!room?.playing||!prepared||el!==video||s!==session)return;
+  holdClock();
+  // Embedded players can buffer while paused without sending canplay.
+  if(player){bufferTimer=setTimeout(()=>buffer(false),7000);return}
+  if(s)s.watch=setTimeout(()=>{
+   if(!current(s,el)||!waiting)return;
+   if(el.readyState>=3&&!el.seeking)buffer(false);
+   else recover(s,2);
+  },12000);
+ },750);
 }
 function ended(){
  if(room?.playing&&!guest())command('pause').then(()=>command('seek',0)).catch(error);
@@ -411,6 +565,8 @@ function sync(){
   if(play&&![1,3].includes(st))player.playVideo();
   if(!play&&st===1)player.pauseVideo();
  }else{
+  // Let a starved decoder fill its buffer without repeated drift seeks.
+  if(waiting&&room.playing){if(!video.paused)video.pause();return}
   if(Math.abs(delta)>(play ? .85 : .18)&&!video.seeking&&duration()&&video.readyState>=2){
    video.currentTime=Math.min(duration(),at);
   }
@@ -566,25 +722,29 @@ click('invite',async()=>{
 function updateControls(){
  if(!room)return;
  const future=showtime(),both=room.ready.length===2&&present();
- const available=prepared&&(!guest()||remoteInfo.stream&&linkState==='connected');
+ const available=prepared&&!failure&&(!guest()||remoteInfo.stream&&linkState==='connected');
  const solo=!present()&&!guest();
  const canPlay=available&&!future&&(solo||both&&(room.source?.type!=='file'||linkState==='connected'));
+ const recovering=session?.recovering,broken=session?.failed;
  const waitingOnHost=guest()&&(!available||(!room.playing&&!room.seconds));
- $('waiting').hidden=!(waitingOnHost||failure);
- $('waitingTitle').textContent=failure?'Video unavailable':room.source?.name||'';
- $('waitingHint').textContent=failure||(available?(both?'Press play to begin together':'Select Ready when you want to start'):'Connecting to '+other.display_name+'…');
+ $('waiting').hidden=!(waitingOnHost||failure||recovering);
+ $('waitingTitle').textContent=recovering?'Resuming at '+clock(session.at):broken?'Playback stopped at '+clock(session.at):failure?'Video unavailable':room.source?.name||'';
+ $('repairActions').hidden=!broken;
+ $('reopenFile').hidden=!localFile;
+ $('skipDamage').hidden=!broken||session.code!==3||session.at+5>=session.length;
+ $('waitingHint').textContent=recovering?'Reopening video · Attempt '+Math.max(1,session.attempts)+' of 3':failure||(available?(both?'Press play to begin together':'Select Ready when you want to start'):'Connecting to '+other.display_name+'…');
  $('ready').hidden=!!room.source&&solo;
  $('ready').disabled=!available||solo;
  icon($('play'),room.playing?'pause':'play',room.playing?(solo?'Pause':'Pause together'):(solo?'Play solo':'Play together'));
  $('play').disabled=!room.playing&&!canPlay;
- $('seek').disabled=$('back').disabled=$('skip').disabled=!duration();
- $('status').textContent=!room.source?'Choose a video to begin':!available?
+ $('seek').disabled=$('back').disabled=$('skip').disabled=!!(recovering||broken)||!duration();
+ $('status').textContent=recovering?'Restoring playback…':failure||(!room.source?'Choose a video to begin':!available?
   (guest()?'Waiting for stream':mine()&&room.source.type==='file'&&!objectURL?'Reselect your video':'Preparing video'):
   future?'Scheduled':room.stalled.length?(solo?'Buffering…':'Buffering together…'):
   solo?(room.playing?'Watching solo':'Press play to watch solo'):
   room.source.type==='file'&&mine()&&!capture?'Sharing unavailable on this browser':
   !both?room.ready.includes(me.id)?'Waiting for '+other.display_name:'Ready when you are':
-  room.playing?'Watching together':'Both ready · Press play';
+  room.playing?'Watching together':'Both ready · Press play');
  if(remoteInfo.mic)$('status').textContent+=' · Voice on';
 }
 function render(){
@@ -614,8 +774,10 @@ function tick(){
  $('quality').title=$('signal').textContent+' · Reconnect';
  if(!room.source)return;
  if(!seeking){
-  $('elapsed').textContent=clock(position());$('duration').textContent=clock(duration());
-  $('seek').max=duration()||1;$('seek').value=position();
+  const restore=session?.failed||session?.recovering;
+  const at=restore?session.at:position(),length=restore?session.length:duration();
+  $('elapsed').textContent=clock(at);$('duration').textContent=clock(length);
+  $('seek').max=length||1;$('seek').value=at;
  }
  sync();
 }
@@ -699,7 +861,7 @@ function updateFilmPreview(meta,hint){
  $('title').textContent=src?name:'Private cinema';refreshPreviewCard();
 }
 function refreshPreviewCard(){
- $('previewCard').hidden=!(room?.source&&(filmMeta||room.source.type==='youtube')&&!room.playing&&position()<1&&!$('dock').hidden);
+ $('previewCard').hidden=!(!failure&&!session?.recovering&&room?.source&&(filmMeta||room.source.type==='youtube')&&!room.playing&&position()<1&&!$('dock').hidden);
 }
 click('filmInfo',()=>{if(room?.source){updateFilmPreview(filmMeta,filmHint);$('filmPanel').showModal()}});
 click('previewCard',()=>{$('filmInfo').click()});

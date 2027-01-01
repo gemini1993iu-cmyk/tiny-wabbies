@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=341">
+<link rel="stylesheet" href="theatre.css?v=342">
 </head>
 <body>
 <main id="cinema">
@@ -39,7 +39,13 @@
   <video id="video" playsinline preload="auto" disableremoteplayback hidden></video>
   <div id="embed" hidden></div>
   <audio id="voice" autoplay></audio>
-  <div id="waiting" hidden><strong id="waitingTitle"></strong><p id="waitingHint"></p></div>
+  <div id="waiting" hidden><strong id="waitingTitle"></strong><p id="waitingHint"></p>
+   <div id="repairActions" class="row" hidden>
+    <button id="retryFilm" class="accent">Retry here</button>
+    <button id="skipDamage">Skip 5 seconds</button>
+    <button id="reopenFile">Reselect file</button>
+   </div>
+  </div>
   <div id="pops" aria-live="polite"></div>
   <button id="previewCard" hidden aria-label="Open film details"><img id="previewPoster" alt="" hidden><span><strong id="previewTitle"></strong><small id="previewYear"></small></span></button>
   <div id="subtitles" hidden aria-label="Subtitles"></div>
@@ -158,5 +164,5 @@
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=341"></script>
+<script type="module" src="theatre.js?v=342"></script>
 </body></html>

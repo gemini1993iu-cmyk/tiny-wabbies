@@ -138,7 +138,7 @@ export function createSpatialAudio({getInfo,toast,save,onProgram=()=>{},makeRend
  for(const [k,id] of Object.entries(controls))$(id).onchange=()=>publish({...settings,[k]:+$(id).value});
  $('dialogueLock').onchange=()=>publish({...settings,dialogueLock:$('dialogueLock').checked});
  $('audioReset').onclick=()=>publish(defaults);
- return {program:()=>graph?.ctx.state==='running'&&graph.program?.readyState==='live'?graph.program:null,dispose(){revision='';queued=null;settings=confirmed=defaults;return release()},refresh,sync,volume:applyVolume,
+ return {detach:release,program:()=>graph?.ctx.state==='running'&&graph.program?.readyState==='live'?graph.program:null,dispose(){revision='';queued=null;settings=confirmed=defaults;return release()},refresh,sync,volume:applyVolume,
   resume(){
    const ctx=graph?.ctx||pending?.ctx;
    if(ctx)ctx.resume().catch(()=>{if(graph?.ctx===ctx)toast('Tap Play to resume audio.')});
