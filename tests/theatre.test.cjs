@@ -19,6 +19,7 @@ function fixture(){
  class Clock extends Date{static now(){return instant}}
  const sandbox=vm.createContext({URL,crypto,Date:Clock,MediaStream:class {},setTimeout(){},clearTimeout(){},
   createIntelligence:()=>({reset(){},sourceChanged(){},youtubeTitle(){}}),
+  createAudioTest:()=>({stop(){}}),
   createSpatialAudio:()=>({dispose(){return false},sync(){},refresh(){},volume(){},resume(){}}),
   createPreviews:()=>({reset(){},packet(){}}),
   document:{getElementById:id=>elements[id],createElement:make,querySelector:make,querySelectorAll:()=>[]},
@@ -68,4 +69,25 @@ test('Ignores stale room changes and stops when another device takes the seat',(
  run("resetPeer=()=>{};retireTest=0;retire=()=>retireTest++;apply({...room,rev:2,seats:{a:'new'}})");
  assert.equal(run('retireTest'),1);
  assert.equal(elements.hello.textContent,'Welcome, Brown');
+});
+
+test('a lone viewer can play, seek and pause without a ready vote, presence restores the two-seat gate',async()=>{
+ const {run,elements}=fixture();
+ const v=elements.video;
+ Object.assign(v,{readyState:4,currentTime:0,duration:100,paused:true});
+ run("lastBeat=0;prepared=true;room.source={type:'file'};room.owner_id='a';render()");
+ assert.equal(elements.play.disabled,false);assert.equal(elements.ready.hidden,true);
+ run("opSent='';command=async op=>{opSent=op}");
+ await elements.play.onclick();
+ assert.equal(run('opSent'),'play_solo');
+ run("room.ready=['a'];room.seconds=11;room.playing=true;render();sync()");
+ assert.equal(v.paused,false);assert.ok(Math.abs(v.currentTime-11)<.1);
+ await elements.play.onclick();assert.equal(run('opSent'),'pause');
+ run("room.playing=false;room.ready=[];room.starts=new Date(Date.now()+90000).toISOString();render();sync()");
+ assert.equal(v.paused,true);assert.equal(elements.play.disabled,true);
+ run("room.starts=null;room.source.type='url';render()");assert.equal(elements.play.disabled,false);
+ run("lastBeat=Date.now();render()");
+ assert.equal(elements.play.disabled,true);assert.equal(elements.ready.hidden,false);
+ run("room.source.type='file';room.owner_id='b';lastBeat=0;render()");
+ assert.equal(elements.play.disabled,true);
 });

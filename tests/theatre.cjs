@@ -8,15 +8,18 @@ const film=fs.readFileSync(tmp+'/film.webm');
 fs.rmSync(tmp,{recursive:true});
 const members=[{id:'a',display_name:'Brown Wabby'},{id:'b',display_name:'White Wabby'}];
 const pages=[],errors=[],posts=[],invitations=[];
-const server=require('node:http').createServer((req,res)=>{const path=new URL(req.url,'http://localhost').pathname.slice(1);if(!/^theatre[-.\w]+$/.test(path)||!fs.existsSync(path)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':'text/javascript');fs.createReadStream(path).pipe(res)});
+const server=require('node:http').createServer((req,res)=>{const path=new URL(req.url,'http://localhost').pathname.slice(1);if(!/^theatre[-.\w]+$/.test(path)||!fs.existsSync(path)){res.statusCode=404;return res.end()}res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':path.endsWith('.mp3')?'audio/mpeg':'text/javascript');fs.createReadStream(path).pipe(res)});
 const r={audio_controller:'a',audio_settings:null,seats:{},screening:'lobby',rev:0,ready:[],stalled:[],ratings:{},seconds:0,anchor:new Date().toISOString()};
 function emit(table,row){for(const p of pages)if(!p.isClosed())p.evaluate(([table,row])=>window.changes?.[table]?.({new:row}),[table,row]).catch(()=>{})}
 function rpc(id,{op,device,arg}){
- if(op==='read')return {data:{room:r,clock:new Date().toISOString()}};
+ if(op==='read'||op==='pulse')return {data:{room:r,clock:new Date().toISOString()}};
  if(r.playing)r.seconds+=(Date.now()-Date.parse(r.anchor))/1000;
  r.anchor=new Date().toISOString();r.rev++;
- if(op==='join'){r.seats[id]=device;r.ready=r.ready.filter(u=>u!==id);r.playing=false}
+ if(op==='join'){r.seats[id]=device;r.ready=r.playing&&r.ready.length===1?[]:r.ready.filter(u=>u!==id);r.playing=false}
+ if(op==='play_solo'){assert.equal(Object.keys(r.seats).length,1);assert.equal(r.ready.length,0);r.ready=[id];r.playing=true}
+ if(op==='play')assert.equal(r.ready.length,2);
  if(op==='audio'){assert.equal(id,r.audio_controller);r.audio_settings=arg}
+ if(op==='clear')Object.assign(r,{screening:crypto.randomUUID(),source:null,owner_id:null,ready:[],seconds:0,playing:false});
  if(op==='load')Object.assign(r,{audio_settings:null,screening:crypto.randomUUID(),source:arg,owner_id:id,ready:[],seconds:0,playing:false});
  if(op==='ready')r.ready=arg?[...r.ready,id]:r.ready.filter(u=>u!==id);
  if(op==='play'||op==='pause')r.playing=op==='play';
@@ -72,7 +75,28 @@ try{
   if(process.env.SHOTS)await p.screenshot({path:'/tmp/lobby'+width+'.jpg'});
   return p;
  }
- const a=await make('a',1320),b=await make('b',390);
+ const a=await make('a',1320);
+ const lobbyRev=r.rev;
+ await a.click('#lobbyTest');await a.waitForSelector('#demoPanel[data-state="playing"]');
+ await a.waitForFunction(()=>document.querySelector('#demoProgress').value>.15);
+ for(const cue of ['rain','whisper','plane']){
+  await a.click('[data-scene="'+cue+'"]');
+  await a.waitForSelector('[data-scene="'+cue+'"][aria-current="step"]');
+ }
+ await a.click('#demoPlay');await a.waitForSelector('#demoPanel[data-state="idle"]');
+ await a.click('#demoPlay');await a.waitForSelector('#demoPanel[data-state="playing"]');
+ await a.keyboard.press('Escape');await a.waitForFunction(()=>document.querySelector('#demoPanel').dataset.state==='idle');
+ assert.equal(r.rev,lobbyRev);assert.equal(r.source,undefined);
+ await a.setInputFiles('#file',{name:'Solo.Test.2026.webm',mimeType:'video/webm',buffer:film});
+ await a.waitForSelector('#play:enabled');assert.ok(await a.locator('#ready').isHidden());
+ await a.click('#play');await a.waitForFunction(()=>document.querySelector('#video').currentTime>.5);
+ assert.ok(r.playing);assert.deepEqual(r.ready,['a']);
+ const b=await make('b',390);
+ await a.waitForFunction(()=>document.querySelector('#video').paused&&!document.querySelector('#ready').hidden);
+ assert.equal(r.playing,false);assert.ok(await a.locator('#play').isDisabled());
+ await a.click('#source');await a.click('#clear');
+ await b.waitForSelector('#lobbyTest');
+ console.log('PASS private headphone test, solo play without ready and pause when the other seat joins');
  await a.click('#invite');assert.match(invitations[0].content,/theatre.html/);
  await a.click('#calendar');await a.click('#plan button');await b.waitForSelector('#count');
  await b.click('#count');await b.click('#cancelPlan');
@@ -83,6 +107,11 @@ try{
  const slider=await a.locator('#seek').boundingBox();await a.mouse.move(slider.x+slider.width*.35,slider.y+slider.height/2);
  await a.waitForFunction(()=>!document.querySelector('#previewImage').hidden&&document.querySelector('#previewImage').src.startsWith('data:image/jpeg'));
  assert.ok(await a.locator('#video').evaluate(el=>el.currentTime)<1);
+ await b.click('#spatial');await b.click('#panelTest');
+ await b.waitForSelector('#demoPanel[data-state="playing"]');
+ assert.equal(r.audio_settings,null);
+ await b.locator('#demoPanel button[title="Close"]').click();
+ await b.locator('#audioPanel button[title="Close"]').click();
  await a.click('#ready');await b.click('#ready');await b.click('#play');
  await b.waitForFunction(()=>document.querySelector('#video').videoWidth>0);
  await a.waitForFunction(()=>document.querySelector('#video').currentTime>1);

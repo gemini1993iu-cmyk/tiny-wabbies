@@ -5,7 +5,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),http
  const server=http.createServer((req,res)=>{
   const file=new URL(req.url,'http://localhost').pathname.slice(1);
   if(!file){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>Spatial DSP test</title>')}
-  if(/^theatre-(audio-graph|kemar|binaural|spatial-worklet|spatial-dsp)\.js$/.test(file)){res.setHeader('Content-Type','text/javascript');return fs.createReadStream(file).pipe(res)}
+  if(file==='theatre-demo.mp3'){res.setHeader('Content-Type','audio/mpeg');return fs.createReadStream(file).pipe(res)}
+  if(/^theatre-(demo|audio-graph|kemar|binaural|spatial-worklet|spatial-dsp)\.js$/.test(file)){res.setHeader('Content-Type','text/javascript');return fs.createReadStream(file).pipe(res)}
   res.statusCode=404;res.end();
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -13,6 +14,32 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),http
  try{
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']});
   const page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port);
+  const probe=await page.evaluate(async()=>{
+   const {scheduleTest}=await import('/theatre-demo.js');
+   const {createTheatreRenderer}=await import('/theatre-audio-graph.js');
+   const {defaults}=await import('/theatre-binaural.js');
+   const fs=48000,ctx=new OfflineAudioContext(2,23*fs,fs);
+   const buf=await ctx.decodeAudioData(await (await fetch('/theatre-demo.mp3')).arrayBuffer());
+   const g=await createTheatreRenderer(ctx);
+   g.setMode(defaults.mode,defaults);g.master.gain.value=.65;g.master.connect(ctx.destination);
+   scheduleTest(ctx,buf,g.input,.12);
+   const audio=await ctx.startRendering(),l=audio.getChannelData(0),r=audio.getChannelData(1);
+   function measure(t,end){
+    let a=0,b=0,side=0;
+    for(let i=Math.round((t+.15)*fs);i<(end+.15)*fs;i++){
+     a+=l[i]**2;b+=r[i]**2;side+=(l[i]-r[i])**2;
+    }
+    return {rms:Math.sqrt((a+b)/(2*(end-t)*fs)),balance:10*Math.log10(a/b),side:side/(a+b)};
+   }
+   let peak=0;for(let i=0;i<l.length;i++)peak=Math.max(peak,Math.abs(l[i]),Math.abs(r[i]));
+   return {peak,approach:measure(1,3),pass:measure(4,5),depart:measure(6,8),rain:measure(11,17),left:measure(18,19.4),right:measure(20,21.7)};
+  });
+  console.log('Headphone scene render',JSON.stringify(probe));
+  assert.ok(probe.peak>0&&probe.peak<.99);
+  for(const segment of ['approach','pass','depart','rain','left','right'])assert.ok(probe[segment].rms>.001,segment+' missing');
+  assert.ok(probe.approach.balance>0&&probe.depart.balance<0,'flyover direction');
+  assert.ok(probe.rain.side>.005,'rain lost width');
+  assert.ok(probe.left.balance>3&&probe.right.balance< -3,'whisper direction');
   const results=await page.evaluate(async()=>{
    const {createTheatreRenderer}=await import('/theatre-audio-graph.js');
    const {defaults}=await import('/theatre-binaural.js');

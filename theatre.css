@@ -158,3 +158,19 @@ dialog p{margin:12px 0}
 #audioOwner{font-size:14px;margin:8px 0}
 #audioReset{margin-top:12px;font-size:13px}
 #audioPanel button[aria-pressed=true]:disabled{opacity:1}
+
+/* Local headphone audition */
+#entry{flex-wrap:wrap}
+#panelTest,.demo-cues button{border:1px solid var(--line);background:#eee4ff0d}
+#panelTest{margin-top:12px;padding-inline:14px}
+.demo-stage{margin:14px 0;padding:22px 12px 14px;border:1px solid var(--line);border-radius:18px;text-align:center;background:radial-gradient(ellipse at top,#9263c945,transparent 78%),#110d2099}
+.demo-stage i{display:inline-flex;color:var(--iris);padding:12px;border-radius:50%;background:#d5baff1a;margin-bottom:8px}
+.demo-stage i svg{width:31px;height:31px}
+.demo-stage small{display:block;min-height:2.8em}
+#demoProgress{display:block;accent-color:var(--iris);margin-top:10px;width:100%;height:7px}
+.demo-cues button{flex:1;min-height:44px;padding:6px}
+.demo-cues button[aria-current]{background:var(--iris);color:#241633}
+.demo-volume{margin:16px 0}
+.demo-volume input{flex:1;accent-color:var(--iris)}
+#demoPlay{width:100%;min-height:44px}
+#demoPanel>small{display:block;text-align:center;margin-top:12px}

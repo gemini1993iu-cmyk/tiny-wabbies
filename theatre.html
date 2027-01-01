@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=340">
+<link rel="stylesheet" href="theatre.css?v=341">
 </head>
 <body>
 <main id="cinema">
@@ -30,6 +30,7 @@
     <div class="row" id="entry" hidden>
      <button class="accent" id="choose" data-icon="folder">Choose video</button>
      <button id="paste" data-icon="link">Paste link</button>
+     <button id="lobbyTest" data-icon="headphones">Test 8D audio</button>
     </div>
     <a href="./" id="login" hidden>Sign in to Tiny Wabbies</a>
     <button id="take" hidden>Watch on this device</button>
@@ -114,8 +115,23 @@
  <label class="import-label" for="ccImport">Import subtitle file (.srt, .vtt, .ass)</label><input id="ccImport" type="file" accept=".srt,.vtt,.ass,.ssa,text/plain,text/vtt">
  <small>Search uses Cinemeta and the OpenSubtitles add-on. Only title, episode and optional file fingerprint/size are sent; no video is uploaded. Disable automatic lookup any time. For YouTube’s own captions, use its CC control.</small>
 </dialog>
+<dialog id="demoPanel" class="theatre-panel" aria-labelledby="demoTitle">
+ <div class="row"><h2 id="demoTitle">8D headphone test</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <div class="demo-stage">
+  <i data-icon="headphones" aria-hidden="true"></i>
+  <div aria-live="polite"><h3 id="demoScene">Cinema 8D</h3><small id="demoHint">Plane overhead, rainfall and a close whisper</small></div>
+  <progress id="demoProgress" aria-label="Test progress" max="22" value="0"></progress>
+ </div>
+ <div class="row demo-cues" aria-label="Replay a sound">
+  <button data-scene="plane">Plane</button><button data-scene="rain">Rain</button><button data-scene="whisper">Whisper</button>
+ </div>
+ <div class="row demo-volume"><label for="demoVolume">Test volume</label><input type="range" id="demoVolume" min="0" max="1" step=".01" value=".65"></div>
+ <button id="demoPlay" class="accent">Play full test</button>
+ <small>22 seconds · Only you hear this. Use headphones for height and direction.</small>
+</dialog>
 <dialog id="audioPanel" class="theatre-panel">
  <div class="row"><h2>Immersive audio</h2><span class="space"></span><button data-icon="x" title="Close" onclick="this.closest('dialog').close()"></button></div>
+ <button id="panelTest" data-icon="headphones">Test 8D audio</button>
  <p id="audioOwner"></p>
  <div class="audio-modes">
   <button data-mode="stereo" aria-pressed="true"><strong>Original</strong><small>Unprocessed audio</small></button>
@@ -142,5 +158,5 @@
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=340"></script>
+<script type="module" src="theatre.js?v=341"></script>
 </body></html>

@@ -1,3 +1,4 @@
+import {createAudioTest} from './theatre-demo.js?v=341';
 import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
 import {createSpatialAudio} from './theatre-audio.js?v=340';
@@ -5,6 +6,7 @@ import {createPreviews} from './theatre-preview.js?v=337';
 const $=id=>document.getElementById(id), root=$('cinema'),aside=document.querySelector('aside');
 let video=$('video'),corsReady=false;
 const paths={
+ headphones:'M3 15v-3a9 9 0 0 1 18 0v3M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 15a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z',
  info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 11v6M12 7h.1',
  film:'M3 10h18v10H3zM3 10 2 6l18-4 1 4zM8 5l3 3M14 4l3 3',
  invite:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M18 7v6m-3-3h6',
@@ -33,14 +35,15 @@ function icon(el,key,label){
 document.querySelectorAll('[data-icon]').forEach(el=>icon(el,el.dataset.icon));
 const device=crypto.randomUUID(),endpoint='https://daepmmggoltendjwujti.supabase.co', key='sb_publishable_6VyfY0mj5BdLPsjbk15jxg_RmvrVmro';
 const db=window.supabase?.createClient(endpoint,key);
-let me,other,room,offset=0,best=Infinity,live=false,signal,peer,remote,lastBeat=0,linkState='',stats='',mic;
+let accessToken,me,other,room,offset=0,best=Infinity,live=false,signal,peer,remote,lastBeat=0,linkState='',stats='',mic;
 let player,prepared=false,objectURL,capture,selected,film=new MediaStream(),loading=false;
 let failure='',toastTimer,bufferTimer,waiting=false,remoteInfo={},lastPeer,pausedForLoss=false;
 const now=()=>Date.now()+offset, mine=()=>room?.owner_id===me?.id;
 const guest=()=>room?.source?.type==='file'&&!mine();
 const running=()=>room?.playing&&!room.stalled.length;
 const target=()=>Math.max(0,room.seconds+(running()?(now()-Date.parse(room.anchor))/1000:0));
-const present=()=>Date.now()-lastBeat<12000;
+const present=()=>lastBeat>0&&Date.now()-lastBeat<12000;
+const soloPlaying=()=>room?.playing&&room.ready.length===1&&room.ready[0]===me.id;
 const clock=s=>[Math.floor(s/3600)||null,Math.floor(s/60)%60,Math.floor(s)%60].filter(v=>v!==null).map((v,i)=>String(v).padStart(i?2:1,'0')).join(':');
 function toast(msg){
  clearTimeout(toastTimer);
@@ -75,6 +78,7 @@ function apply(next){
  if(!live||room&&room.rev>=next.rev)return;
  if(next.seats[me.id]!==device)return retire();
  const old=room;room=next;
+ if(room.playing)audioTest.stop();
  if(old?.seats[other.id]!==room.seats[other.id]){
   lastBeat=0;remoteInfo={};resetPeer();
  }
@@ -114,7 +118,10 @@ function packet({payload:p}){
    if(guest()&&p.rendered!==previous.rendered)spatial.refresh();
    if(capture&&p.canReceiveMix!==previous.canReceiveMix)publish().catch(error);
   }
-  if(fresh)beat();
+  if(fresh){
+   beat();
+   if(soloPlaying())command('away').catch(error);
+  }
   if(p.mic||mic||room.source?.type==='file')connect();
   if(fresh||p.mic!==lastPeer){lastPeer=p.mic;render()}
  }
@@ -190,7 +197,7 @@ function attachRemote(){
 function lost(){
  if(!room||!live||pausedForLoss)return;
  pausedForLoss=true;remoteInfo={};resetPeer();
- if(room.playing||room.ready.length===2){video.pause();player?.pauseVideo?.();command('away').catch(error)}
+ if((room.playing&&!soloPlaying())||room.ready.length===2){video.pause();player?.pauseVideo?.();command('away').catch(error)}
  render();
 }
 function stopMic(){
@@ -241,7 +248,7 @@ async function choose(input){
  let url;
  try{
   const local=input instanceof File;
-  if(local&&!(video.captureStream||video.mozCaptureStream))throw Error('This browser cannot host files. Try desktop Chrome or Edge.');
+  if(local&&present()&&!(video.captureStream||video.mozCaptureStream))throw Error('This browser cannot host files. Try desktop Chrome or Edge.');
   const src=local?{type:'file',name:input.name.slice(0,200),size:input.size}:direct(input);
   if(local){url=URL.createObjectURL(input);const hash=await movieHash(input).catch(()=>null);if(hash)src.hash=hash;if(resume&&room.source.hash&&hash!==room.source.hash)throw Error('This file is not the original screening file.');}
   if(src.type!=='youtube')await inspect(url||src.url);
@@ -264,7 +271,7 @@ window.ondragover=e=>{e.preventDefault();root.classList.add('drag')};
 window.ondragleave=()=>root.classList.remove('drag');
 window.ondrop=e=>{e.preventDefault();root.classList.remove('drag');if(e.dataTransfer.files.length)choose(e.dataTransfer.files[0]).catch(error)};
 function stopFilm(){
- sentMix=false;
+ audioTest.stop();sentMix=false;
  youtubeName='';intelligence.reset();previews.reset();const replaceVideo=spatial.dispose();corsReady=false;
  failure='';$('waiting').hidden=true;waiting=false;clearTimeout(bufferTimer);prepared=false;
  $('stars').close();player?.destroy?.();player=null;$('embed').replaceChildren();
@@ -350,7 +357,10 @@ async function loadFilm(id){
     if(!capture.getVideoTracks().length)throw Error();
     capture.onaddtrack=()=>{spatial.refresh();publish().catch(error)};
     await publish();beat();connect();
-   }catch{return failed('Cannot stream this file on this device. Try desktop Chrome or Edge.')}
+   }catch{
+    capture?.getTracks().forEach(t=>t.stop());capture=null;
+    if(present())return failed('Cannot stream this file on this device. Try desktop Chrome or Edge.');
+   }
   }
   prepared=true;spatial.refresh();render();sync();
  };
@@ -387,7 +397,7 @@ function enable(el){
 let seeking=false,lastJump=0;
 function sync(){
  if(!live||!room?.source||!prepared||seeking)return;
- const play=running()&&present(),at=target(),delta=at-position();
+ const play=running()&&(soloPlaying()?!present():present()&&room.ready.length===2),at=target(),delta=at-position();
  if(guest()){
   if(video.srcObject&&video.paused&&$('unlock').hidden)enable(video);
   return;
@@ -420,7 +430,11 @@ click('ready',()=>{
  if($('voice').srcObject)enable($('voice'));
  return command('ready',!room.ready.includes(me.id));
 });
-click('play',()=>{spatial.resume();return command(room.playing?'pause':'play')});
+click('play',()=>{
+ if(!room?.source||$('play').disabled)return;
+ spatial.resume();
+ return command(room.playing?'pause':present()?'play':'play_solo');
+});
 function seek(sec){return command('seek',Math.min(Math.max(sec,0),Math.max(0,duration()-.1))).then(sync)}
 $('seek').oninput=()=>{seeking=true;$('elapsed').textContent=clock(+$('seek').value)};
 $('seek').onchange=()=>{seeking=false;seek(+$('seek').value).catch(error)};
@@ -553,17 +567,22 @@ function updateControls(){
  if(!room)return;
  const future=showtime(),both=room.ready.length===2&&present();
  const available=prepared&&(!guest()||remoteInfo.stream&&linkState==='connected');
- const canPlay=both&&available&&!future&&(room.source?.type!=='file'||linkState==='connected');
+ const solo=!present()&&!guest();
+ const canPlay=available&&!future&&(solo||both&&(room.source?.type!=='file'||linkState==='connected'));
  const waitingOnHost=guest()&&(!available||(!room.playing&&!room.seconds));
  $('waiting').hidden=!(waitingOnHost||failure);
  $('waitingTitle').textContent=failure?'Video unavailable':room.source?.name||'';
  $('waitingHint').textContent=failure||(available?(both?'Press play to begin together':'Select Ready when you want to start'):'Connecting to '+other.display_name+'…');
- $('ready').disabled=!available;
+ $('ready').hidden=!!room.source&&solo;
+ $('ready').disabled=!available||solo;
+ icon($('play'),room.playing?'pause':'play',room.playing?(solo?'Pause':'Pause together'):(solo?'Play solo':'Play together'));
  $('play').disabled=!room.playing&&!canPlay;
  $('seek').disabled=$('back').disabled=$('skip').disabled=!duration();
  $('status').textContent=!room.source?'Choose a video to begin':!available?
   (guest()?'Waiting for stream':mine()&&room.source.type==='file'&&!objectURL?'Reselect your video':'Preparing video'):
-  !present()?'Waiting for '+other.display_name:room.stalled.length?'Buffering together…':future?'Scheduled':
+  future?'Scheduled':room.stalled.length?(solo?'Buffering…':'Buffering together…'):
+  solo?(room.playing?'Watching solo':'Press play to watch solo'):
+  room.source.type==='file'&&mine()&&!capture?'Sharing unavailable on this browser':
   !both?room.ready.includes(me.id)?'Waiting for '+other.display_name:'Ready when you are':
   room.playing?'Watching together':'Both ready · Press play';
  if(remoteInfo.mic)$('status').textContent+=' · Voice on';
@@ -583,7 +602,6 @@ function render(){
  $('scores').textContent=[me,other].map(u=>u.display_name+'  '+(room.ratings[u.id]?room.ratings[u.id]+'/5':'Unrated')).join('  ·  ');
  [...$('rating').children].forEach((b,i)=>b.classList.toggle('lit',room.ratings[me.id]>i));
  $('ratio').hidden=yt;$('pip').hidden=yt||!document.pictureInPictureEnabled;
- icon($('play'),room.playing?'pause':'play',room.playing?'Pause together':'Play together');
  updateControls();wake();
 }
 function tick(){
@@ -613,6 +631,7 @@ async function init(){
  if(!db)throw Error('Could not load the connection library. Reload to retry.');
  const {data}=await db.auth.getSession();
  if(!data.session){$('login').hidden=false;throw Error('Sign in to enter your private theatre.')}
+ accessToken=data.session.access_token;
  const uid=data.session.user.id;
  const {data:members,error:err}=await db.from('members').select('id,display_name,avatar_path');
  if(err)throw err;
@@ -620,6 +639,7 @@ async function init(){
  if(!me||!other)throw Error('This room is for Tiny Wabbies members.');
  avatar('me',me);avatar('other',other);
  db.auth.onAuthStateChange((event,session)=>{
+  accessToken=session?.access_token;
   if(event==='TOKEN_REFRESHED'&&session)setTimeout(()=>db.realtime?.setAuth?.(session.access_token),0);
   if(event==='SIGNED_OUT'||session&&session.user.id!==uid)location.replace('./');
  });
@@ -632,12 +652,28 @@ async function init(){
  signal=db.channel('theatre-v1',{config:{private:true,broadcast:{self:false}}})
   .on('broadcast',{event:'signal'},packet)
   .subscribe(status=>{remote=status==='SUBSCRIBED';if(remote)beat()});
+ // Presence expires if a tab disappears before its keepalive can arrive.
+ let pulsing=false;
+ setInterval(async()=>{
+  if(!live||pulsing)return;
+  pulsing=true;
+  try{await command('pulse')}catch(e){if(live&&navigator.onLine)console.warn('Theatre presence refresh failed')}
+  finally{pulsing=false}
+ },5000);
  setInterval(tick,650);setInterval(beat,2500);
  setInterval(async()=>{if(peer)stats=await peer.quality().catch(()=>'')},4000);
  setInterval(()=>{if(live)command('read').catch(()=>{if(!navigator.onLine)remote=false})},30000);
  window.addEventListener('online',reconnect);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)command('read').then(sync).catch(error)});
- window.addEventListener('pagehide',()=>{send({bye:true});live=false;stopMic();resetPeer();stopFilm()});
+ window.addEventListener('pagehide',()=>{
+  if(live&&room&&accessToken){
+   fetch(endpoint+'/rest/v1/rpc/theatre_command',{method:'POST',keepalive:true,
+    headers:{apikey:key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+    body:JSON.stringify({op:'leave',device,screen_id:room.screening})
+   }).catch(()=>{});
+  }
+  send({bye:true});live=false;stopMic();resetPeer();stopFilm();
+ });
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }
 // Audio settings follow the room. The local file hash and
@@ -669,6 +705,7 @@ click('filmInfo',()=>{if(room?.source){updateFilmPreview(filmMeta,filmHint);$('f
 click('previewCard',()=>{$('filmInfo').click()});
 click('filmSearch',()=>{$('filmPanel').close();$('cc').click()});
 const intelligence=createIntelligence({position,video:()=>video,toast,canShow:()=>!!room?.source&&prepared&&!$('dock').hidden,onMeta:updateFilmPreview});
+const audioTest=createAudioTest(()=>!!room?.playing);
 const spatial=createSpatialAudio({getInfo:mediaInfo,toast,onProgram:()=>publish().catch(error),save:settings=>command('audio',settings)});
 const previews=createPreviews({getInfo:mediaInfo,send,clock});
 init().catch(e=>{$('sub').textContent=e.message;$('hello').textContent='Wabby Theatre'});
