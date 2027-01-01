@@ -182,6 +182,91 @@ test('a recovered frame alone cannot renew the retry budget, sustained playback 
  run('session.attempts=2;session.restoredAt=1234');
  v.currentTime=1235;v.ontimeupdate();
  assert.equal(run('session.attempts'),2);
- v.currentTime=1247;v.ontimeupdate();
+ v.currentTime=1320;v.ontimeupdate();
+ assert.equal(run('session.attempts'),2,'a long seek is not sustained playback');
+ for(let i=0;i<12;i++){v.currentTime++;v.ontimeupdate()}
  assert.equal(run('session.attempts'),0);
+});
+test('a silent clock freeze cannot be masked by sync or cause a skipped scene',async()=>{
+ const {run,elements,timers}=playback();
+ elements.unlock.hidden=true;
+ run('monitor(session,0);room.seconds+=7;for(let i=1;i<=7;i++){monitor(session,i*1000);sync()}');
+ assert.equal(run('session.recovering'),true);
+ assert.equal(run('session.at'),1234);
+ run('restart=()=>{}');
+ await timers.get(run('session.retry')).fn();
+ assert.equal(run('JSON.stringify(ops)'),'[["buffer",true],["seek",1234]]');
+});
+test('audio moving with a frozen picture goes back to the last displayed point',()=>{
+ const {run,elements}=playback();
+ elements.unlock.hidden=true;
+ run(`let frames=100;video.getVideoPlaybackQuality=()=>({totalVideoFrames:frames,droppedVideoFrames:3});
+ video.videoWidth=1920;monitor(session,0);frames++;
+ for(let i=1;i<=13;i++){video.currentTime++;monitor(session,i*1000)}`);
+ assert.equal(run('session.code'),3);
+ assert.equal(run('session.at'),1235);
+});
+test('background, blocked playback, a paused room and dropped frames do not trigger a restart',()=>{
+ const {run,elements}=playback();
+ elements.unlock.hidden=true;
+ run(`function watch(){for(let i=0;i<20;i++)monitor(session,i*1000)}
+ document.hidden=true;watch();document.hidden=false;
+ $('unlock').hidden=false;watch();$('unlock').hidden=true;
+ room.playing=false;watch();room.playing=true;
+ video.videoWidth=1920;
+ let frames=100;
+ video.getVideoPlaybackQuality=()=>({totalVideoFrames:frames*24,droppedVideoFrames:frames*23});
+ for(let i=0;i<20;i++){frames++;video.currentTime++;monitor(session,i*1000)}`);
+ assert.equal(run('session.attempts'),0);
+});
+test('an unending seek, premature end and repeated waiting events are recoverable',()=>{
+ for(const scenario of [
+  'video.seeking=true;for(let i=0;i<18;i++)monitor(session,i*1000)',
+  'video.onended()'
+ ]){
+  const {run,elements}=playback();
+  elements.unlock.hidden=true;run(scenario);
+  assert.equal(run('session.recovering'),true);
+  assert.equal(run('session.at'),1234);
+  assert.ok(!elements.stars.open);
+ }
+ const {run}=playback();
+ assert.equal(run('video.onwaiting();const first=bufferTimer;video.onwaiting();first===bufferTimer'),true);
+});
+test('a failed clock release retries only for this seat after the cooldown',()=>{
+ const {run}=playback();
+ run("room.stalled=['b'];monitor(session);room.stalled.push('a');command=async(...args)=>{ops.push(args)};monitor(session);monitor(session)");
+ assert.equal(run('JSON.stringify(ops)'),'[["buffer",false]]');
+ run('session.releaseAfter=0;monitor(session)');
+ assert.equal(run('ops.length'),2);
+});
+test('the repair timeline allows a precise backward or forward retry, with no automatic jump',async()=>{
+ const {run,elements}=playback();
+ run("session.attempts=3;video.onerror();restart=()=>{}");
+ assert.equal(elements.repairPosition.hidden,false);
+ elements.repairTime.value='1300';elements.repairTime.oninput();
+ assert.equal(elements.repairAt.textContent,'Retry at 21:40');
+ assert.equal(run('ops.length'),1);
+ await elements.repairAt.onclick();
+ assert.equal(run('session.at'),1300);
+});
+test('the last local position is private to the member and screening and needs an explicit return',async()=>{
+ const {run,elements}=playback();
+ run(`const storage=new Map(),localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+ saveBookmark(session);room.playing=false;room.seconds=1890;session.saved=readBookmark(room.screening);render()`);
+ assert.equal(run('readBookmark("different")'),0);
+ assert.equal(run("me.id='b';readBookmark(room.screening)"),0);
+ assert.equal(run("me.id='a';storage.get(bookmarkKey())"),'{"id":"one","at":1234}');
+ assert.equal(elements.resumeSaved.hidden,false);
+ assert.equal(elements.resumeSaved.textContent,'Return to 20:34');
+ assert.equal(run('ops.length'),0);
+ await elements.resumeSaved.onclick();
+ assert.equal(run('JSON.stringify(ops)'),'[["seek",1234]]');
+ assert.equal(elements.resumeSaved.hidden,true);
+ run('forgetBookmark()');assert.equal(run('storage.size'),0);
+});
+test('new screenings terminate the local MP4 worker and storage may be unavailable',()=>{
+ const {run}=playback();
+ run('let closed=0;session.stream={close(){closed++}};saveBookmark(session);cancelSession();cancelSession()');
+ assert.equal(run('closed'),1);assert.equal(run('readBookmark("one")'),0);
 });

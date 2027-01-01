@@ -1,3 +1,4 @@
+import {streamMP4} from './theatre-fragments.js?v=343';
 import {createAudioTest} from './theatre-demo.js?v=341';
 import {createPeer} from './theatre-peer.js?v=338';
 import {createIntelligence,movieHash} from './theatre-intelligence.js?v=337';
@@ -66,7 +67,10 @@ function avatar(id,user){
 async function command(op,arg=null){
  if(!live&&op!=='join')return;
  const start=Date.now();
- const {data,error:err}=await db.rpc('theatre_command',{op,arg,device,screen_id:room?.screening||null});
+ const rpc=db.rpc('theatre_command',{op,arg,device,screen_id:room?.screening||null});
+ // Never let a dead connection block subsequent heartbeats or playback.
+ if(rpc.abortSignal&&globalThis.AbortSignal?.timeout)rpc.abortSignal(AbortSignal.timeout(op==='buffer'?4500:15000));
+ const {data,error:err}=await rpc;
  if(err){if(err.message.includes('Moved'))retire();throw err}
  const delay=Date.now()-start;
  if(delay<best+25){best=delay;offset=Date.parse(data.clock)-start-delay/2}
@@ -77,9 +81,16 @@ async function command(op,arg=null){
 function apply(next){
  if(!live||room&&room.rev>=next.rev)return;
  if(next.seats[me.id]!==device)return retire();
- const old=room;room=next;
- if(!room.playing&&waiting){waiting=false;bufferRequest=null;clearTimeout(bufferTimer)}
- if(room.playing)audioTest.stop();
+ const old=room,previous=old&&target();room=next;
+ if(session&&old&&(old.playing!==room.playing||Math.abs(target()-previous)>.8)){
+  session.health=null;
+  session.rewind=null;
+ }
+ if(!room.playing){
+  waiting=false;bufferRequest=null;clearTimeout(bufferTimer);bufferTimer=null;
+  if(session&&prepared)clearTimeout(session.watch);
+ }
+ if(room.playing){audioTest.stop();if(session)session.saved=0}
  if(old?.seats[other.id]!==room.seats[other.id]){
   lastBeat=0;remoteInfo={};resetPeer();
  }
@@ -87,6 +98,7 @@ function apply(next){
   remoteInfo={};messages.clear();$('log').replaceChildren();replyTo(null);$('peek').hidden=true;
   stopFilm();
   restoreChat().catch(error);
+  if(old)forgetBookmark();
   if(room.source){intelligence.sourceChanged(room.screening,room.source);loadFilm(room.screening).catch(error);}
  }else if(old.playing!==room.playing||old.stalled.length!==room.stalled.length||Math.abs(old.seconds-room.seconds)>1) sync();
  spatial.sync(room.audio_settings,room.audio_controller===me.id);
@@ -279,6 +291,32 @@ window.ondrop=e=>{e.preventDefault();root.classList.remove('drag');if(e.dataTran
 // A media error terminates the browser's decoder, not the screening. Tie
 // callbacks and timers to this exact source, including same-screen retries.
 let localFile=null,session=null,bufferRequest=null;
+// A killed tab cannot send leave, so the server clock may run past the
+// film. Keep one local bookmark per member, never a URL, name or file.
+function bookmarkKey(){return 'wabby-theatre-last-'+me.id}
+function readBookmark(id){
+ try{
+  const mark=JSON.parse(localStorage.getItem(bookmarkKey()));
+  if(mark?.id===id&&Number.isFinite(mark.at)&&mark.at>0)return mark.at;
+ }catch{} // Storage can be disabled.
+ return 0;
+}
+function saveBookmark(s,force=false){
+ if(!s||!current(s)||!s.started||!prepared||video.seeking||video.ended||seeking||s.saved)return;
+ const stamp=Date.now(),at=s.health?.confirmed?s.health.visibleAt:video.currentTime;
+ if(!force&&(video.paused||!running()||stamp-(s.written||0)<4000))return;
+ if(!Number.isFinite(at)||at<=0||at>=s.length)return;
+ try{localStorage.setItem(bookmarkKey(),JSON.stringify({id:s.id,at}));s.written=stamp}catch{}
+}
+function forgetBookmark(){
+ try{localStorage.removeItem(bookmarkKey())}catch{}
+}
+click('resumeSaved',async()=>{
+ const s=session;
+ if(!s?.saved||!current(s)||room.playing||!prepared)return;
+ await seek(s.saved);
+ if(current(s)){s.saved=0;saveBookmark(s,true);render()}
+});
 function clearCapture(){
  if(!capture)return;
  capture.onaddtrack=null;
@@ -297,8 +335,8 @@ function clearVideo(replace){
  objectURL=null;
 }
 function cancelSession(){
- if(session){clearTimeout(session.retry);clearTimeout(session.watch);session=null}
- clearTimeout(bufferTimer);bufferRequest=null;waiting=false;seeking=false;
+ if(session){clearTimeout(session.retry);clearTimeout(session.watch);session.stream?.close();session=null}
+ clearTimeout(bufferTimer);bufferTimer=null;bufferRequest=null;waiting=false;seeking=false;
 }
 function current(s,el){return live&&s===session&&s.id===room?.screening&&(!el||el===video)}
 function shareFile(){
@@ -314,7 +352,7 @@ function shareFile(){
  }
 }
 function mediaMessage(code,local){
- if(code===3)return 'The browser could not decode this section. Retry or skip ahead five seconds.';
+ if(code===3)return 'The browser could not decode this section. Retry here or choose another point in the film.';
  if(code===2)return local?'The file could not be read. Check that it is still available.':'The video connection was interrupted. Check the network or link.';
  if(code===4)return local?'The browser cannot read this file or codec.':'The video link may have expired or the format is unsupported.';
  return 'Playback was interrupted. Try again from your saved position.';
@@ -326,35 +364,81 @@ function holdClock(){
  if(!room?.playing||guest())return;
  waiting=true;
  const request=command('buffer',true).catch(e=>{
-  if(bufferRequest===request){waiting=false;error(e)}
+  if(bufferRequest===request)error(e);
  });
  return bufferRequest=request;
 }
+function unstall(s){
+ if(!room?.stalled.includes(me.id)||!room.playing||waiting)return;
+ if(s){
+  if(s.releaseAfter>Date.now())return;
+  s.releaseAfter=Date.now()+5000;
+ }
+ command('buffer',false).then(()=>{if(s)s.releaseAfter=0}).catch(error);
+}
 function releaseClock(){
- clearTimeout(bufferTimer);
+ clearTimeout(bufferTimer);bufferTimer=null;
  if(!waiting)return;
  waiting=false;
  const request=bufferRequest;
  request?.then(()=>{
   if(request!==bufferRequest||waiting||!live)return;
   bufferRequest=null;
-  if(room?.stalled.includes(me.id))command('buffer',false).catch(error);
+  unstall(session);
  });
 }
-function recover(s,code){
+// Track the clock and presented frames separately. A decoder can stop
+// presenting video while audio continues, without emitting waiting/error.
+function monitor(s,stamp=Date.now()){
+ if(!s||!prepared||s.failed||s.recovering)return;
+ if(!waiting&&!bufferRequest&&video.readyState>=3)unstall(s);
+ if(!running()||seeking||waiting||document.hidden||!$('unlock').hidden||video.ended){
+  s.health=null;return;
+ }
+ const t=video.currentTime,q=video.getVideoPlaybackQuality?.();
+ const frames=q&&q.totalVideoFrames-q.droppedVideoFrames;
+ let h=s.health;
+ if(!h||stamp-h.sample>3500||stamp<h.sample){
+  s.health={sample:stamp,at:t,moved:stamp,frames,shown:stamp,visibleAt:t,confirmed:frames>0};
+  return;
+ }
+ h.sample=stamp;
+ if(video.seeking){
+  h.seekStart??=stamp;
+  if(stamp-h.seekStart>=15000)recover(s,2,t);
+  return;
+ }
+ if(h.seekStart!=null||Math.abs(t-h.at)>4){s.health=null;return}
+ if(Math.abs(t-h.at)>.04){h.at=t;h.moved=stamp}
+ if(frames!==h.frames){
+  if(frames>h.frames)h.confirmed=true;
+  h.frames=frames;h.shown=stamp;h.visibleAt=t;
+ }
+ // A frozen clock must not be hidden by the drift correction in sync().
+ h.stuck=stamp-h.moved>=500;
+ if(stamp-h.moved>=6500)recover(s,2,t);
+ else if(h.confirmed&&video.videoWidth&&stamp-h.shown>=12000&&t-h.visibleAt>=9&&duration()-t>2){
+  recover(s,3,h.visibleAt);
+ }
+}
+function recover(s,code,rewind){
  if(!current(s)||s.retry||s.failed)return;
- clearTimeout(s.watch);clearTimeout(bufferTimer);
+ clearTimeout(s.watch);clearTimeout(bufferTimer);bufferTimer=null;
  const el=video;
  // Keep a good playhead even if the media element resets to zero on error.
  if(!s.recovering){
-  s.at=el.currentTime||s.last||target();
-  s.length=duration()||s.length;s.recovering=true;
+  s.at=rewind??(el.currentTime||s.last||target());
+  s.rewind=rewind;s.health=null;
+  s.length=s.length||duration();s.recovering=true;
  }
  s.code=code;prepared=false;seeking=false;el.pause();
+ s.stream?.close();s.stream=null;
  $('unlock').hidden=true;
  previews.reset();
  if(s.attempts>=3||(!s.started&&code===4)){
   s.failed=true;s.recovering=false;
+  $('repairTime').max=Math.max(0,Math.floor((s.length||0)-.1));
+  $('repairTime').value=Math.floor(s.at);$('repairTime').oninput();
   failure=mediaMessage(code,!!localFile);
   if(room.playing)command('pause').catch(error);
   bufferRequest=null;waiting=false;render();return;
@@ -364,6 +448,13 @@ function recover(s,code){
  s.retry=setTimeout(async()=>{
   await hold;
   if(!current(s,el))return;
+  // Replay the missed interval only while this viewer holds the room.
+  // An intervening seek or pause always wins.
+  if(s.rewind!=null&&room.playing&&room.stalled.includes(me.id)&&target()>s.rewind+.5){
+   try{await command('seek',s.rewind)}catch(e){error(e)}
+   if(!current(s,el))return;
+  }
+  s.rewind=null;
   s.retry=null;restart(s);
  },delay);
  render();
@@ -383,17 +474,19 @@ function restart(s){
 function openVideo(s){
  const el=video;
  if(localFile)objectURL=URL.createObjectURL(localFile);
+ s.health=null;
  if(corsReady)el.crossOrigin='anonymous';
  let attached=false;
  function ready(){
   if(!current(s,el)||attached||s.retry||s.failed||el.error||el.seeking||el.readyState<2)return;
   if(s.recovering&&el.readyState<3)return;
   attached=true;clearTimeout(s.watch);
+  if(s.saved&&(room.playing||s.saved>=duration()||Math.abs(target()-s.saved)<5))s.saved=0;
   if(s.recovering){
-   s.recovering=false;s.restoredAt=el.currentTime;
+   s.recovering=false;s.progress=0;
    releaseClock();
   }
-  s.started=true;s.length=duration();prepared=true;failure='';
+  s.started=true;s.length=duration()||s.length;s.last=el.currentTime;prepared=true;failure='';
   shareFile();
   spatial.refresh();render();sync();
  }
@@ -411,7 +504,11 @@ function openVideo(s){
   const at=room.stalled.includes(me.id)||!room.playing?target():s.at;
   if(at>0&&duration())el.currentTime=Math.min(at,Math.max(0,duration()-.05));
  };
- el.onended=()=>{if(current(s,el)&&prepared)ended()};
+ el.onended=()=>{
+  if(!current(s,el)||!prepared)return;
+  if(s.length-el.currentTime>2.5)recover(s,2,el.currentTime||s.last);
+  else if(room.playing){forgetBookmark();ended()}
+ };
  el.onwaiting=()=>{if(current(s,el)&&prepared)buffer(true)};
  el.oncanplay=el.onplaying=()=>{
   if(!current(s,el)||s.retry||s.failed)return;
@@ -420,11 +517,24 @@ function openVideo(s){
  el.onloadeddata=el.onseeked=ready;
  el.ontimeupdate=()=>{
   if(!current(s,el)||!prepared||el.seeking)return;
+  const delta=el.currentTime-s.last;
   s.last=el.currentTime;
-  // Loading a single frame doesn't prove we've passed a broken segment.
-  if(s.attempts&&el.currentTime>=s.restoredAt+12)s.attempts=0;
+  // Count actual progress. Neither a seek nor audio over a frozen picture
+  // should replenish the retry budget.
+  if(s.attempts&&!el.paused&&running()){
+   if(delta<0||delta>1.5)s.progress=0;
+   else if(!s.health?.confirmed||Date.now()-s.health.shown<2000)s.progress=(s.progress||0)+delta;
+   if(s.progress>=12)s.attempts=0;
+  }
  };
- if(s.recovering)s.watch=setTimeout(()=>{if(current(s,el)&&!attached)recover(s,s.code)},15000);
+ s.watch=setTimeout(()=>{if(current(s,el)&&!attached)recover(s,s.code||2)},s.recovering?15000:30000);
+ if(s.attempts===2&&localFile&&s.length&&typeof Worker!=='undefined'&&typeof MediaSource!=='undefined'&&
+   (localFile.type==='video/mp4'||/\.(mp4|m4v)$/i.test(localFile.name))){
+  try{
+   s.stream=streamMP4(el,localFile,s.length,s.at,()=>{if(current(s,el))recover(s,s.code||3)});
+   return;
+  }catch{} // Workers or MediaSource may be blocked. Native playback remains available.
+ }
  el.src=objectURL||direct(room.source.url).url;
 }
 async function retryFilm(skip=0){
@@ -443,6 +553,8 @@ async function retryFilm(skip=0){
 }
 click('retryFilm',()=>retryFilm());click('skipDamage',()=>retryFilm(5));
 click('reopenFile',()=>$('file').click());
+$('repairTime').oninput=()=>{$('repairAt').textContent='Retry at '+clock(+$('repairTime').value)};
+click('repairAt',()=>retryFilm(+$('repairTime').value-session.at));
 
 function stopFilm(){
  cancelSession();localFile=null;
@@ -504,7 +616,7 @@ async function loadFilm(id){
   }
   localFile=selected;selected=null;
  }
- const s=session={id,attempts:0,started:false,last:0,at:0};
+ const s=session={id,attempts:0,started:false,last:0,at:0,saved:readBookmark(id)};
  if(src.type==='url'){
   const supported=await inspect(direct(src.url).url,true,6500).then(()=>true,()=>false);
   if(!current(s))return;
@@ -526,10 +638,10 @@ function buffer(on){
   if(session&&prepared)clearTimeout(session.watch);
   releaseClock();return;
  }
- if(waiting||!room.playing)return;
- clearTimeout(bufferTimer);
+ if(waiting||!room.playing||bufferTimer)return;
  const s=session,el=video;
  bufferTimer=setTimeout(()=>{
+  bufferTimer=null;
   if(!room?.playing||!prepared||el!==video||s!==session)return;
   holdClock();
   // Embedded players can buffer while paused without sending canplay.
@@ -567,10 +679,11 @@ function sync(){
  }else{
   // Let a starved decoder fill its buffer without repeated drift seeks.
   if(waiting&&room.playing){if(!video.paused)video.pause();return}
-  if(Math.abs(delta)>(play ? .85 : .18)&&!video.seeking&&duration()&&video.readyState>=2){
+  if(!(play&&session?.health?.stuck)&&Math.abs(delta)>(play ? .85 : .18)&&!video.seeking&&duration()&&video.readyState>=2){
    video.currentTime=Math.min(duration(),at);
   }
-  video.playbackRate=play&&Math.abs(delta)>.12?1+Math.sign(delta)*.045:1;
+  const rate=play&&Math.abs(delta)>.12?1+Math.sign(delta)*.045:1;
+  if(video.playbackRate!==rate)video.playbackRate=rate;
   if(play&&video.paused&&!video.ended)enable(video);
   if(!play&&!video.paused)video.pause();
  }
@@ -729,8 +842,12 @@ function updateControls(){
  const waitingOnHost=guest()&&(!available||(!room.playing&&!room.seconds));
  $('waiting').hidden=!(waitingOnHost||failure||recovering);
  $('waitingTitle').textContent=recovering?'Resuming at '+clock(session.at):broken?'Playback stopped at '+clock(session.at):failure?'Video unavailable':room.source?.name||'';
+ const saved=session?.saved;
+ $('resumeSaved').hidden=!(saved&&prepared&&!room.playing&&!failure&&!recovering&&Math.abs(target()-saved)>=5);
+ if(saved)$('resumeSaved').textContent='Return to '+clock(saved);
  $('repairActions').hidden=!broken;
  $('reopenFile').hidden=!localFile;
+ $('repairPosition').hidden=!broken||!session.length;
  $('skipDamage').hidden=!broken||session.code!==3||session.at+5>=session.length;
  $('waitingHint').textContent=recovering?'Reopening video · Attempt '+Math.max(1,session.attempts)+' of 3':failure||(available?(both?'Press play to begin together':'Select Ready when you want to start'):'Connecting to '+other.display_name+'…');
  $('ready').hidden=!!room.source&&solo;
@@ -773,6 +890,8 @@ function tick(){
  $('signal').textContent=!remote?'Reconnecting':!connected?'Solo':linkState&&linkState!=='connected'?'Connecting':stats||'Together';
  $('quality').title=$('signal').textContent+' · Reconnect';
  if(!room.source)return;
+ monitor(session);
+ saveBookmark(session);
  if(!seeking){
   const restore=session?.failed||session?.recovering;
   const at=restore?session.at:position(),length=restore?session.length:duration();
@@ -828,6 +947,7 @@ async function init(){
  window.addEventListener('online',reconnect);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&live)command('read').then(sync).catch(error)});
  window.addEventListener('pagehide',()=>{
+  saveBookmark(session,true);
   if(live&&room&&accessToken){
    fetch(endpoint+'/rest/v1/rpc/theatre_command',{method:'POST',keepalive:true,
     headers:{apikey:key,Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},

@@ -177,3 +177,8 @@ dialog p{margin:12px 0}
 #repairActions{pointer-events:auto;flex-wrap:wrap;justify-content:center}
 #repairActions button{border:1px solid var(--line);padding:8px 14px}
 #waiting:has(#repairActions:not([hidden])){overflow:auto;pointer-events:auto;z-index:4;padding:16px;justify-content:safe center}
+
+#repairPosition{flex-basis:100%;justify-content:center}
+#repairTime{max-width:240px;min-width:55px}
+#repairAt{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--iris)}
+#resumeSaved{position:absolute;z-index:3;top:50%;transform:translateY(-50%);box-shadow:0 3px 20px #100c20aa}

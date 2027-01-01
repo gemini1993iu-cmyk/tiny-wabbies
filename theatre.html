@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#110e1a">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Wabby Theatre · Tiny Wabbies</title>
-<link rel="stylesheet" href="theatre.css?v=342">
+<link rel="stylesheet" href="theatre.css?v=343">
 </head>
 <body>
 <main id="cinema">
@@ -44,11 +44,16 @@
     <button id="retryFilm" class="accent">Retry here</button>
     <button id="skipDamage">Skip 5 seconds</button>
     <button id="reopenFile">Reselect file</button>
+    <div id="repairPosition" class="row" hidden>
+     <input id="repairTime" type="range" min="0" step="1" aria-label="Choose another playback position">
+     <button id="repairAt">Retry at selected time</button>
+    </div>
    </div>
   </div>
   <div id="pops" aria-live="polite"></div>
   <button id="previewCard" hidden aria-label="Open film details"><img id="previewPoster" alt="" hidden><span><strong id="previewTitle"></strong><small id="previewYear"></small></span></button>
   <div id="subtitles" hidden aria-label="Subtitles"></div>
+  <button id="resumeSaved" class="accent" title="Return to the last position saved on this device" hidden></button>
   <button id="unlock" class="accent" hidden>Tap to enable playback</button>
   <button id="peek" data-icon="chat" title="Open conversation" hidden></button>
   <div id="dock" hidden>
@@ -164,5 +169,5 @@
 <input type="file" id="file" accept="video/*" hidden>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4"></script>
-<script type="module" src="theatre.js?v=342"></script>
+<script type="module" src="theatre.js?v=343"></script>
 </body></html>

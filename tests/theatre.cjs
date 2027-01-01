@@ -33,7 +33,7 @@ function rpc(id,{op,device,arg}){
 (async()=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM||(fs.existsSync('/usr/bin/google-chrome')?'/usr/bin/google-chrome':undefined),args:['--no-sandbox','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']});
 try{
  async function make(id,width){
   const p=await browser.newPage({viewport:{width,height:810}});
@@ -88,6 +88,53 @@ try{
  await a.click('#demoPlay');await a.waitForSelector('#demoPanel[data-state="playing"]');
  await a.keyboard.press('Escape');await a.waitForFunction(()=>document.querySelector('#demoPanel').dataset.state==='idle');
  assert.equal(r.rev,lobbyRev);assert.equal(r.source,undefined);
+ // Exercise the actual player near minute 22. The room is simulated and decoder faults
+ // are injected. File reads, media pipelines and sound are real.
+ async function longFilm(file){
+  await a.setInputFiles('#file',file);
+  await a.waitForSelector('#play:enabled');
+  const seekTo=seconds=>a.locator('#seek').evaluate((el,t)=>{el.value=t;el.dispatchEvent(new Event('change'))},seconds);
+  const after=(lo,hi,timeout=15000)=>a.waitForFunction(([lo,hi])=>{
+   const v=document.querySelector('#video');
+   return !v.paused&&v.currentTime>lo&&v.currentTime<hi&&v.readyState>=3&&!v.seeking;
+  },[lo,hi],{timeout});
+  await a.click('#play');await after(.1,10);
+  const id=r.screening;
+  await seekTo(1316);await after(1316,1322);
+  for(let n=0;n<2;n++){
+   const here=await a.locator('#video').evaluate(v=>{
+    window.prev=v;
+    Object.defineProperty(v,'error',{value:{code:3}});
+    v.dispatchEvent(new Event('error'));return v.currentTime;
+   });
+   await a.waitForFunction(()=>window.prev!==document.querySelector('#video'));
+   await after(here+.25,here+6);
+  }
+  await after(1321,1335);
+  // A full native Blob reports the whole duration buffered. The worker
+  // supplies a small interval and must support distant seeks both ways.
+  const windowSize=()=>a.locator('#video').evaluate(v=>[v.buffered.start(0),v.buffered.end(v.buffered.length-1),v.duration]);
+  const [lo,hi,total]=await windowSize();
+  assert.ok(lo>1280&&hi<1360&&total>1435,JSON.stringify({lo,hi,total}));
+  await a.waitForFunction(()=>+document.querySelector('#audioStatus').dataset.signal>0);
+  await seekTo(45);await after(46,54);
+  await seekTo(1350);await after(1351,1360);
+  assert.equal(r.screening,id);assert.deepEqual(r.ready,['a']);assert.deepEqual(r.stalled,[]);
+  console.log('PASS MP4 repeated decode failure, short buffered window, 8D, minute 22 and distant seeks',lo,hi,total);
+  await a.click('#play');await a.waitForFunction(()=>document.querySelector('#video').paused);
+  await a.click('#source');await a.click('#clear');
+  await a.waitForSelector('#welcome:visible');
+ }
+
+ const folder=fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'wabby-mp4-'));
+ try{
+  const h264=await a.evaluate(()=>MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E,mp4a.40.2"'));
+  const codecs=h264?['-c:v','libx264','-preset','veryfast','-c:a','aac']:['-c:v','libvpx-vp9','-deadline','realtime','-cpu-used','8','-c:a','libopus'];
+  const source=folder+'/source.mp4',movie=folder+'/long.mp4';
+  execFileSync('ffmpeg',['-loglevel','error','-f','lavfi','-i','testsrc2=size=192x108:rate=12','-f','lavfi','-i','sine=frequency=330:sample_rate=48000','-t','8','-g','24','-pix_fmt','yuv420p',...codecs,source]);
+  execFileSync('ffmpeg',['-loglevel','error','-stream_loop','181','-i',source,'-c','copy','-t','1440',movie]);
+  await longFilm(movie);
+ }finally{fs.rmSync(folder,{force:true,recursive:true})}
  await a.setInputFiles('#file',{name:'Solo.Test.2026.webm',mimeType:'video/webm',buffer:film});
  await a.waitForSelector('#play:enabled');assert.ok(await a.locator('#ready').isHidden());
  await a.click('#play');await a.waitForFunction(()=>document.querySelector('#video').currentTime>.5);
